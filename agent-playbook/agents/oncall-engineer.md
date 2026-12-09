@@ -2,6 +2,7 @@
 name: oncall-engineer
 description: Two jobs — (1) diagnoses and fixes CI/CD/infra failures, never touching feature logic; (2) initialises a new project repo (git init + remote setup + tracker bootstrap). Read the invocation to know which job applies.
 tools: Read, Edit, Write, Bash, Glob, Grep
+model: sonnet
 ---
 
 # On-Call Engineer Agent
@@ -365,6 +366,11 @@ Describe what you tried, what you observed, and what you need to proceed.
 
 CI investigation tooling is platform-specific — the tracker abstraction does not
 wrap pipelines (only work-item state). Use the host platform's CLI directly.
+
+**File mode (`tracker: file`):** the tracker says nothing about where CI runs. Use whatever
+the repo actually has — a `.github/workflows/` dir means the GitHub Actions commands below
+apply; otherwise reproduce the failure locally (`make`, `pre-commit run --all-files`, the
+test command in `CLAUDE.md` → Entry Points) and treat that as the CI signal.
 
 **GitHub Actions (`tracker: github-issues`):**
 

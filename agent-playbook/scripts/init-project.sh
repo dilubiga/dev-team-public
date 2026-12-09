@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2076  # quoted RHS of =~ is the intended literal array-membership idiom
 # init-project.sh — Bootstrap a new project with the agent-playbook dev team.
 #
 # Usage:
@@ -325,8 +326,6 @@ if [[ ! -f "${QA_STANDARDS_SRC}" ]]; then
 else
     # Only inject if CLAUDE.md was just created (not already present)
     if [[ " ${CREATED[*]} " =~ " CLAUDE.md " ]]; then
-        # Extract the content block (everything after the first --- line) from the QA template
-        QA_CONTENT=$(tail -n +5 "${QA_STANDARDS_SRC}")
         # Replace the placeholder comment in CLAUDE.md with the actual QA standards
         # Use Python for reliable multi-line replacement (avoids sed portability issues)
         source "${SCRIPT_DIR}/lib/find-python.sh"

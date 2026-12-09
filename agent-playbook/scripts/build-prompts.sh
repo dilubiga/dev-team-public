@@ -58,11 +58,26 @@ declare -A CLAUDE_DESCRIPTION=(
 declare -A CLAUDE_TOOLS=(
     [product-manager]="Read, Edit, Write, Glob, Grep, Bash"
     [software-engineer]="Read, Edit, Write, Bash, Glob, Grep"
-    [tester]="Read, Edit, Write, Bash, Glob, Grep"
+    # Tester verifies, never fixes: no Edit/Write. Reports go through tracker_* (Bash).
+    [tester]="Read, Bash, Glob, Grep"
     [technical-writer]="Read, Edit, Write, Glob, Grep, Bash"
     [oncall-engineer]="Read, Edit, Write, Bash, Glob, Grep"
-    [refactoring-reviewer]="Read, Edit, Write, Bash, Glob, Grep"
+    # Reviewer creates new report/task files but never edits existing code: no Edit.
+    [refactoring-reviewer]="Read, Write, Bash, Glob, Grep"
     [sample]="Read, Bash"
+)
+
+# Model per role (Claude Code alias). Judgment-heavy gates get the strongest
+# model; well-scoped production work gets a cheaper one. "inherit" = whatever
+# the session runs on, so the ideator controls SWE cost/quality directly.
+declare -A CLAUDE_MODEL=(
+    [product-manager]="opus"
+    [software-engineer]="inherit"
+    [tester]="opus"
+    [technical-writer]="sonnet"
+    [oncall-engineer]="sonnet"
+    [refactoring-reviewer]="opus"
+    [sample]="inherit"
 )
 
 # Copilot tools are passed as a JSON-like inline array in YAML.
@@ -120,11 +135,13 @@ emit_claude_wrapper() {
     local role="$1" body_file="$2" out="$3"
     local desc="${CLAUDE_DESCRIPTION[${role}]:-Agent: ${role}}"
     local tools="${CLAUDE_TOOLS[${role}]:-Read, Bash}"
+    local model="${CLAUDE_MODEL[${role}]:-inherit}"
     {
         echo "---"
         echo "name: ${role}"
         echo "description: ${desc}"
         echo "tools: ${tools}"
+        echo "model: ${model}"
         echo "---"
         echo
         cat "${body_file}"

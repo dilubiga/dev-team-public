@@ -44,7 +44,6 @@ error()   { echo -e "${RED}[error]${NC} $*" >&2; }
 
 # ── Resolve playbook root (the dev-team toolkit dir containing this script) ──
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLAYBOOK_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 INIT_PROJECT_SH="${SCRIPT_DIR}/init-project.sh"
 
 # ── Args ──────────────────────────────────────────────────────────────────────

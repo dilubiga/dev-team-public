@@ -7,7 +7,7 @@
 #   check   — re-run `build` and fail if working tree changes (CI gate).
 #   clean   — remove generated chatmodes (agents/ are committed).
 
-.PHONY: build test test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean
+.PHONY: build test test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean require-bats lint
 
 build:
 	@bash scripts/build-prompts.sh
@@ -16,7 +16,7 @@ test: test-tracker test-scripts
 
 test-tracker: test-tracker-bats test-tracker-pytest
 
-test-tracker-bats:
+test-tracker-bats: require-bats
 	@bash lib/tracker/tests/run.sh
 
 # Pytest target runs only if there are .py test files under lib/tracker/tests/.
@@ -27,8 +27,20 @@ test-tracker-pytest:
 		echo "test-tracker-pytest: no Python tests yet — skipping."; \
 	fi
 
-test-scripts:
+test-scripts: require-bats
 	@bats scripts/tests/
+
+# Fail fast with an install hint instead of a cryptic "command not found".
+require-bats:
+	@command -v bats >/dev/null 2>&1 || { \
+		echo "ERROR: bats not found. Install with one of:"; \
+		echo "  npm install -g bats      (any OS with Node)"; \
+		echo "  sudo apt-get install bats (Debian/Ubuntu)"; \
+		echo "  brew install bats-core   (macOS)"; \
+		exit 2; }
+
+lint:
+	@shellcheck -S warning scripts/*.sh scripts/lib/*.sh lib/tracker/*.sh
 
 # Re-run build and fail if the working tree changes (CI gate).
 check: build

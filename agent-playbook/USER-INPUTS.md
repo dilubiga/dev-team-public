@@ -325,11 +325,13 @@ After filling everything in, run from the project root:
 ```bash
 source .claude/env.sh
 check_toolchain && echo "toolchain OK"
-echo "GH_OWNER=${GH_OWNER}, GH_REPO=${GH_REPO}, GH_PROJECT_NUMBER=${GH_PROJECT_NUMBER}"
-echo "GH_PROJECT_ID=${GH_PROJECT_ID}"
+if [[ "${TRACKER_BACKEND}" == github-issues ]]; then
+  echo "GH_OWNER=${GH_OWNER}, GH_REPO=${GH_REPO}, GH_PROJECT_NUMBER=${GH_PROJECT_NUMBER}"
+  echo "GH_PROJECT_ID=${GH_PROJECT_ID}"
+fi
 ls "${SUPERPOWERS_SKILLS_DIR}" | head
 ```
 
-You should see all four GH values populated, `toolchain OK`, and a list of
-skill directories. If any line errors out, return to the table above and
+You should see `toolchain OK`, a list of skill directories, and — in
+github-issues mode only — all four GH values populated. If any line errors out, return to the table above and
 fill in what's missing — do not run `/execute` until it passes.

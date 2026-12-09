@@ -367,14 +367,15 @@ On-Call — Job 2
   1. git init -b main
   2. Create .gitignore (if absent)
   3. Initial commit (staged files only — never git add .)
-  4. gh repo create → pushes to GitHub
-  5. Create GitHub Project board (if requested) → links to repo, updates CLAUDE.md
+  ── tracker: file → stop here (local repo only; no remote, no board, no labels) ──
+  4. Create / link the remote (gh repo create for GitHub; existing Azure Repos repo for Azure)
+  5. Create GitHub Project board (github-issues, if requested) → links to repo, updates CLAUDE.md
   6. Create develop branch (if requested)
   7. Apply branch protection rules to main (if requested)
-  8. Create GitHub Issues labels (if tracker: github-issues)
+  8. Seed tracker labels / tags (github-issues or azure-boards)
       │
       ▼
-Ideator reviews repo on GitHub, confirms setup
+Ideator reviews the repo (locally, or on GitHub / Azure), confirms setup
       │
       ▼
 Normal pipeline begins (PM groom → SWE → QA → PM accept → commit → push)
@@ -383,8 +384,10 @@ Normal pipeline begins (PM groom → SWE → QA → PM accept → commit → pus
 **Invocation:**
 ```bash
 claude --agent .claude/agents/oncall-engineer.md \
-  "Initialise the GitHub repo for /path/to/project"
+  "Initialise the repo for /path/to/project"
 ```
+
+In file mode On-Call only asks about the default branch; the remaining questions apply to github / azure modes.
 
 **On-Call will ask before proceeding:**
 - Repository visibility: public or private?

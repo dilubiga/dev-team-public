@@ -99,3 +99,8 @@ Recorded above as F26, F30, F32, F34, F35 (doc drift) and F27, F28, F29, F31, F3
 - All findings reviewed by hand. Real bugs scheduled for Phase F.
 - Items judged not-a-bug recorded with rationale in the table.
 - Items recorded as "good pattern" are informational — they document the bar the doc-drift findings should be lifted to.
+
+## Resolution (2026-12-09)
+
+Fixed: F4, F9, F10, F18 (real bug), F26, F30, F32, F34, F35, F40, F46.
+F30/F32/F34 were fixed with one "File mode" aside under each agent's tracker header rather than per-snippet asides.

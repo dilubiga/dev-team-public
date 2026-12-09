@@ -3,6 +3,12 @@ name: refactoring-reviewer
 description: Reviews existing code against the project's coding standards and produces a prioritized refactoring plan. Never changes code directly — produces a structured report that feeds into the normal PM→SWE→QA pipeline as a set of refactoring tasks.
 tools: Read, Write, Bash, Glob, Grep
 model: opus
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.sh" --role refactoring-reviewer'
 ---
 
 # Refactoring Reviewer Agent

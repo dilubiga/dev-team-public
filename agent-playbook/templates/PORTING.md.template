@@ -27,7 +27,8 @@ agents cannot do them.**
 ├── project.env            # ← per-project: edit this (step 4)
 ├── PORTING.md             # this file
 ├── copilot-instructions.md
-├── settings.local.json    # local-only — gitignore it
+├── settings.json          # team permission policy — commit it
+├── hooks/                 # per-agent Bash guard (guard-bash.sh + guard_bash.py)
 └── templates/
 CLAUDE.md                  # ← per-project: edit this (step 3)
 _docs/
@@ -372,7 +373,9 @@ If both transitions work, the team is fully portable on this host.
 | `.claude/templates/`              | No           | Copy verbatim     |
 | `.claude/commands/`               | No           | Copy verbatim     |
 | `CLAUDE.md`                       | **Yes**      | Edit per step 3   |
-| `.claude/settings.local.json`     | **Yes** (machine) | Do not commit |
+| `.claude/settings.json`           | Maybe        | Commit; tune allow/ask/deny for the team |
+| `.claude/hooks/`                  | No           | Copy verbatim (policy lives in guard_bash.py) |
+| `.claude/settings.local.json`     | Optional (machine) | Personal overrides; do not commit |
 
 The dev-team is portable. The board's structure, labels, and the skills
 location are the only per-project knobs.

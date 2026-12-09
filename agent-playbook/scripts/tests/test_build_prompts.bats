@@ -29,6 +29,8 @@ teardown() { rm -rf "${TMPDIR}"; }
     grep -q '^name: sample$' "${AGENTS_OUT}/sample.md"
     grep -q '^tools: ' "${AGENTS_OUT}/sample.md"
     grep -q '^model: inherit$' "${AGENTS_OUT}/sample.md"
+    grep -q '^hooks:$' "${AGENTS_OUT}/sample.md"
+    grep -qF '/.claude/hooks/guard-bash.sh" --role sample' "${AGENTS_OUT}/sample.md"
 }
 
 @test "build-prompts: emits a Copilot chatmode with Copilot frontmatter" {

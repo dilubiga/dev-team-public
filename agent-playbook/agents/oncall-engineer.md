@@ -3,6 +3,12 @@ name: oncall-engineer
 description: Two jobs — (1) diagnoses and fixes CI/CD/infra failures, never touching feature logic; (2) initialises a new project repo (git init + remote setup + tracker bootstrap). Read the invocation to know which job applies.
 tools: Read, Edit, Write, Bash, Glob, Grep
 model: sonnet
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.sh" --role oncall-engineer'
 ---
 
 # On-Call Engineer Agent

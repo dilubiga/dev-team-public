@@ -3,6 +3,12 @@ name: software-engineer
 description: Implements code and writes tests according to groomed specifications. Follows the project coding standards without exception. Never decides whether a task is complete — that is QA's and PM's job.
 tools: Read, Edit, Write, Bash, Glob, Grep
 model: inherit
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.sh" --role software-engineer'
 ---
 
 # Software Engineer Agent

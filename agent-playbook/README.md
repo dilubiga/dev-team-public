@@ -14,6 +14,7 @@ Think of it as a consulting firm's operating manual: the methodology stays the s
 - [Quick Start](#quick-start)
 - [Coding Standards](#coding-standards)
 - [Portability — How the Team Stays Project-Agnostic](#portability--how-the-team-stays-project-agnostic)
+- [Guardrails — What the Team Can't Do](#guardrails--what-the-team-cant-do)
 - [File Structure Reference](#file-structure-reference)
 - [GitHub Issues Mode](#github-issues-mode)
 - [Azure DevOps Boards Mode](#azure-devops-boards-mode)
@@ -421,6 +422,35 @@ your GitHub username via `gh api user`; everything else is documented.
 
 ---
 
+## Guardrails — What the Team Can't Do
+
+Prompts say what agents *should* do; these layers make the critical rules hold even when a model slips.
+
+| Layer | Where | What it does |
+|---|---|---|
+| **Tool lists** | `tools:` in each agent's frontmatter | The tester has no Edit/Write; the refactoring reviewer has no Edit. "Never fixes code" is a capability, not a request. |
+| **Guard hook** | `hooks/guard_bash.py`, wired per agent via frontmatter `hooks:` | Runs before every Bash call. Policy depends on the role (table below). |
+| **Team permissions** | `.claude/settings.json` (from `templates/settings.json.template`) | Applies to everyone in the project, human included: routine toolchain allowed; push / `rm` / `gh` / `az` / installs ask first; force-push, hard reset, `--no-verify` and secret files (`.env`, keys, `~/.ssh`, cloud CLI creds) denied. |
+
+**Guard hook policy:**
+
+| Command | on-call engineer | every other agent |
+|---|---|---|
+| `gh …` / `az …` directly | allowed | **denied** — use `tracker_*` verbs |
+| `git push` | asks the human | **denied** (Gate 3 is the human's) |
+| force / mirror push, deleting remote branches | **denied** | **denied** |
+| `git reset --hard`, `git clean -f`, `git commit --no-verify` | **denied** | **denied** |
+| `rm -r` of `/`, `~`, `.`, `*` | **denied** | **denied** |
+| `git checkout .` / `git restore .` | asks | asks |
+
+The guard sees through `sudo`, `env X=1`, pipes, `&&`/`;`, `$(…)`, backticks and `bash -c '…'`, and ignores heredoc bodies and quoted strings (so a QA report *mentioning* `gh` is fine). It is a seatbelt, not a sandbox: it stops accidents, not a determined adversary. Change the policy in `hooks/guard_bash.py`; tests are in `hooks/tests/` (`make test-hooks`).
+
+> **Trust first.** Claude Code runs project hooks and applies project allow rules only after you accept the folder's trust prompt. Deny and ask rules apply regardless.
+>
+> **Copilot:** chat modes don't carry these hooks yet; the guard is Claude Code–only for now.
+
+---
+
 ## File Structure Reference
 
 ```
@@ -455,7 +485,7 @@ agent-playbook/
 │   ├── env.sh.template                ← Toolchain bindings (auto-sources project.env)
 │   ├── project.env.template           ← Per-project GitHub-project IDs + skills path
 │   ├── PORTING.md.template            ← Per-project setup checklist
-│   ├── settings.local.json.template   ← Default permission set for the agent team
+│   ├── settings.json.template         ← Shared team permission policy (allow / ask / deny)
 │   └── qa-standards/
 │       ├── quant-finance.md
 │       ├── web-app.md
@@ -493,7 +523,8 @@ The **per-project** `.claude/` layout that Claude Code actually reads:
     │                                    sources lib/tracker/tracker.sh
     ├── project.env                    ← GitHub-project IDs + skills path (per-project)
     ├── PORTING.md                     ← Per-project setup checklist
-    ├── settings.local.json            ← Local permission set (do NOT commit)
+    ├── settings.json                  ← Team permission policy (commit it)
+    ├── hooks/guard-bash.sh            ← Per-agent Bash guard (+ guard_bash.py)
     └── copilot-instructions.md
 ```
 
@@ -700,6 +731,7 @@ For new projects, `init-project.sh` handles this for every skill in `skills/`.
 
 ### File-Based Mode (default)
 - [ ] Run `init-project.sh` to copy agents and templates to the new project
+- [ ] Open Claude Code in the project once and **accept the trust prompt** — until you do, the agents' guard hooks don't run and `settings.json` allow rules are ignored
 - [ ] Fill in `CLAUDE.md` (project name, tech stack, architecture, QA standards)
 - [ ] Verify the path to `copilot-instructions.md` is correct in `CLAUDE.md`
 - [ ] Run On-Call agent to initialise the local git repo (`git init` + initial commit — no remote, no visibility or protection questions)
@@ -709,6 +741,7 @@ For new projects, `init-project.sh` handles this for every skill in `skills/`.
 ### GitHub Issues Mode
 - [ ] Run `gh-setup.sh` to create the GitHub Project board + repo (or pass `--link-only` if the repo already exists)
 - [ ] Run `init-project.sh /path/to/project [qa-template] --github`
+- [ ] Open Claude Code in the project once and **accept the trust prompt** — until you do, the agents' guard hooks don't run and `settings.json` allow rules are ignored
 - [ ] Fill in `CLAUDE.md` (project name, tech stack, architecture, QA standards)
 - [ ] Fill in `.claude/project.env` (`GH_REPO`, `GH_PROJECT_NUMBER`, `GH_PROJECT_ID`, all field/option IDs) — see `.claude/PORTING.md` §4 for the `gh` commands
 - [ ] Verify the `repo:` and `project:` fields in `CLAUDE.md` are correct
@@ -721,6 +754,7 @@ For new projects, `init-project.sh` handles this for every skill in `skills/`.
 - [ ] Verify the ADO **organization, project, and Azure Repos repository already exist** (the playbook does not create them)
 - [ ] Run `azdo-setup.sh --org … --project … --repo …` to verify the connection and emit the `AZ_*` env block
 - [ ] Run `init-project.sh /path/to/project [qa-template] --azure`
+- [ ] Open Claude Code in the project once and **accept the trust prompt** — until you do, the agents' guard hooks don't run and `settings.json` allow rules are ignored
 - [ ] Fill in `CLAUDE.md` (project name, tech stack, architecture, QA standards, `azdo_*` block)
 - [ ] Paste the `AZ_*` block from `azdo-setup.sh` into `.claude/project.env` — see `.claude/PORTING.md` §4-AZ
 - [ ] Verify `az account show` succeeds and `az extension list | grep azure-devops` returns a hit

@@ -142,6 +142,14 @@ emit_claude_wrapper() {
         echo "description: ${desc}"
         echo "tools: ${tools}"
         echo "model: ${model}"
+        # Per-agent PreToolUse guard (hooks/guard_bash.py). The role decides the
+        # policy: e.g. only oncall-engineer may call gh/az directly or push.
+        echo "hooks:"
+        echo "  PreToolUse:"
+        echo "    - matcher: \"Bash\""
+        echo "      hooks:"
+        echo "        - type: command"
+        echo "          command: 'bash \"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.sh\" --role ${role}'"
         echo "---"
         echo
         cat "${body_file}"

@@ -202,12 +202,23 @@ copy_if_absent \
     "${PLAYBOOK_ROOT}/templates/task.todo.md" \
     "${TARGET_DIR}/.claude/templates/task.todo.md"
 
-# Seed settings.local.json so the agent team can run out of the box.
-# Without this, the first SWE run blocks on permission prompts for mkdir,
-# pytest, ruff, Write(*), etc.
+# Seed the team's shared permission policy (.claude/settings.json — commit it).
+# Allows the routine toolchain so agents run without prompts; asks before
+# push / rm / gh / az / installs; denies force-push, hard reset and secret reads.
+# Personal tweaks go in .claude/settings.local.json (git-ignored). Note that a
+# deny here cannot be overridden by an allow anywhere else.
 copy_if_absent \
-    "${PLAYBOOK_ROOT}/templates/settings.local.json.template" \
-    "${TARGET_DIR}/.claude/settings.local.json"
+    "${PLAYBOOK_ROOT}/templates/settings.json.template" \
+    "${TARGET_DIR}/.claude/settings.json"
+
+# Deploy the per-agent PreToolUse guard. Each agent's frontmatter calls
+# .claude/hooks/guard-bash.sh --role <name>. Claude Code only runs project
+# hooks once the folder is trusted (accept the trust prompt on first launch).
+HOOKS_DST="${TARGET_DIR}/.claude/hooks"
+mkdir_if_absent "${HOOKS_DST}"
+for hook_file in guard-bash.sh guard_bash.py; do
+    copy_if_absent "${PLAYBOOK_ROOT}/hooks/${hook_file}" "${HOOKS_DST}/${hook_file}"
+done
 
 # Seed env.sh so SWE / QA / execute resolve the Python toolchain uniformly,
 # even on Git Bash for Windows where `pytest` may not be on PATH but `py` is.

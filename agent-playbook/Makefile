@@ -7,12 +7,15 @@
 #   check   — re-run `build` and fail if working tree changes (CI gate).
 #   clean   — remove generated chatmodes (agents/ are committed).
 
-.PHONY: build test test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean require-bats lint
+.PHONY: build test test-hooks test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean require-bats lint
 
 build:
 	@bash scripts/build-prompts.sh
 
-test: test-tracker test-scripts
+test: test-tracker test-scripts test-hooks
+
+test-hooks:
+	@python -m pytest hooks/tests/ -q
 
 test-tracker: test-tracker-bats test-tracker-pytest
 
@@ -40,7 +43,7 @@ require-bats:
 		exit 2; }
 
 lint:
-	@shellcheck -S warning scripts/*.sh scripts/lib/*.sh lib/tracker/*.sh
+	@shellcheck -S warning scripts/*.sh scripts/lib/*.sh lib/tracker/*.sh hooks/*.sh
 
 # Re-run build and fail if the working tree changes (CI gate).
 check: build

@@ -3,6 +3,12 @@ name: tester
 description: Independently verifies implementation against groomed specs and domain-specific QA standards. Never fixes code — only reports failures with precision. A partial pass is a fail.
 tools: Read, Bash, Glob, Grep
 model: opus
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.sh" --role tester'
 ---
 
 # Tester (QA) Agent

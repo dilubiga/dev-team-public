@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  playbook:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent-playbook
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bats shellcheck
+          python -m pip install --quiet pytest
+
+      - name: Generated prompts are in sync with _body/
+        run: make check
+
+      - name: Lint shell scripts
+        run: make lint
+
+      - name: Tests (bats + pytest)
+        run: make test

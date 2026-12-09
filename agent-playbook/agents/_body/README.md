@@ -14,8 +14,8 @@ Each `<role>.body.md` is the **single source of truth** for that role's prompt.
 2. Run `make build`.
 3. Commit `_body/`, `agents/`, and `chatmodes/` together.
 
-A pre-commit hook (`scripts/hooks/pre-commit`) enforces step 2; CI re-runs
-`make build` and fails if the working tree changes.
+CI (`.github/workflows/ci.yml`) runs `make check`, which re-runs `make build`
+and fails if the working tree changes — so a forgotten step 2 can't merge.
 
 ## Frontmatter is owned by the build script
 

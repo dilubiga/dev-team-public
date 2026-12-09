@@ -392,8 +392,9 @@ auto-sources `.claude/project.env` at the start of every agent run.
 source .claude/env.sh   # toolchain (PYTEST, RUFF, …) + project.env
 ```
 
-After that, agents address the GitHub board with `${GH_PROJECT_ID}`,
-`${GH_FIELD_PIPELINE}`, etc. — never with literal IDs.
+After that, in github-issues mode, agents address the GitHub board with
+`${GH_PROJECT_ID}`, `${GH_FIELD_PIPELINE}`, etc. — never with literal IDs.
+(File mode needs none of these.)
 
 **What every agent references for process discipline:**
 
@@ -701,7 +702,7 @@ For new projects, `init-project.sh` handles this for every skill in `skills/`.
 - [ ] Run `init-project.sh` to copy agents and templates to the new project
 - [ ] Fill in `CLAUDE.md` (project name, tech stack, architecture, QA standards)
 - [ ] Verify the path to `copilot-instructions.md` is correct in `CLAUDE.md`
-- [ ] Run On-Call agent to initialise the GitHub repo (answers: visibility, branches, protection)
+- [ ] Run On-Call agent to initialise the local git repo (`git init` + initial commit — no remote, no visibility or protection questions)
 - [ ] Create your first `*.todo.md` task in `tracker/`
 - [ ] Run `/execute` and respond to any agent questions at the gates above
 

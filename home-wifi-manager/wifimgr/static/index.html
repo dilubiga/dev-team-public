@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Wi-Fi</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+  --series-1: #257de0;
+  --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --unknown: #9c9c9c;
+  --good-text: #006c10;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+    --series-1: #338ced; --good-text: #53c556;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 16px; margin: 32px 0 12px; }
+.muted { color: var(--ink-2); }
+.small { font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px; }
+header { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+.hero { display: flex; gap: 20px; align-items: center; }
+.hero .num { font-size: 56px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.dot { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center;
+  font-size: 11px; font-weight: 800; color: #fff; }
+.dot.warning { color: #0b0b0b; }
+.chip { display: inline-block; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--ring);
+  font-size: 12px; color: var(--ink-2); margin: 2px 4px 2px 0; }
+.chip.dry { border-color: var(--warning); color: var(--ink); }
+.findings { display: grid; gap: 10px; }
+.finding { display: grid; grid-template-columns: 26px 1fr; gap: 10px; }
+.finding .title { font-weight: 600; }
+.finding .reco { margin-top: 6px; }
+.finding .fix { margin-top: 8px; font-size: 13px; color: var(--ink-2); }
+.allgood { display: flex; gap: 10px; align-items: center; }
+.rooms { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.room-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.room-head .name { font-weight: 600; font-size: 16px; }
+.room-score { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin: 10px 0; font-size: 13px; }
+.metrics dt { color: var(--ink-2); }
+.metrics dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.metrics div { display: flex; justify-content: space-between; gap: 8px; }
+.metrics .wide { grid-column: 1 / -1; }
+.reasons { font-size: 13px; color: var(--ink-2); min-height: 1.4em; }
+.spark { position: relative; margin-top: 8px; }
+.spark svg { display: block; width: 100%; height: 72px; overflow: visible; }
+.spark .cap { font-size: 11px; color: var(--ink-2); display: flex; justify-content: space-between; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--ring);
+  border-radius: 8px; padding: 4px 8px; font-size: 12px; white-space: nowrap; transform: translate(-50%, -110%);
+  box-shadow: 0 2px 8px rgba(0,0,0,.12); display: none; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 12px; padding: 6px 8px;
+  border-bottom: 1px solid var(--axis); }
+td { padding: 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; }
+.better { color: var(--good-text); font-weight: 600; }
+footer { margin-top: 32px; font-size: 12px; color: var(--ink-2); }
+@media (max-width: 600px) { .hero .num { font-size: 44px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="hero">
+      <div>
+        <h1>Home Wi-Fi</h1>
+        <div class="muted small">Overall health, average of all rooms, right now</div>
+      </div>
+      <div class="num" id="overall">–</div>
+      <div id="overall-badge"></div>
+    </div>
+    <div id="policy"></div>
+  </header>
+
+  <h2>What needs attention</h2>
+  <div class="findings" id="findings"></div>
+
+  <h2>Rooms <span class="muted small">· health score 0–100, last 24 h</span></h2>
+  <div class="rooms" id="rooms"></div>
+
+  <h2>Deco units</h2>
+  <div class="card scroll"><table id="nodes"></table></div>
+
+  <h2>Automatic fixes</h2>
+  <div class="card scroll"><table id="actions"></table></div>
+
+  <h2>Outages <span class="muted small">· last 30 days</span></h2>
+  <div class="card scroll"><table id="outages"></table></div>
+
+  <h2>Fixed recently <span class="muted small">· last 7 days</span></h2>
+  <div class="card scroll"><table id="resolved"></table></div>
+
+  <footer id="footer"></footer>
+</main>
+<script>
+const SEV = {
+  good:     {icon: "✓", label: "Good"},
+  warning:  {icon: "!",      label: "Warning"},
+  serious:  {icon: "▲", label: "Serious"},
+  critical: {icon: "✕", label: "Critical"},
+  unknown:  {icon: "?",      label: "No data"},
+  info:     {icon: "i",      label: "Info"},
+};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+const fmtTime = ts => ts ? new Date(ts * 1000).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"}) : "–";
+const fmtDur = s => { s = Math.round(s / 60); return s < 60 ? `${s} min` : `${Math.floor(s / 60)} h ${s % 60} min`; };
+const ago = (ts, now) => { const m = Math.round((now - ts) / 60); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+const n = (v, unit, d = 0) => v == null ? "–" : `${Number(v).toFixed(d)} ${unit}`;
+
+function badge(grade) {
+  const s = SEV[grade] || SEV.unknown;
+  const color = grade === "info" ? "var(--series-1)" : `var(--${grade in SEV ? grade : "unknown"})`;
+  return `<span class="badge"><span class="dot ${grade}" style="background:${color}" aria-hidden="true">${s.icon}</span>${s.label}</span>`;
+}
+
+function sparkline(series, now) {
+  // 24 h of scores: x = time, y = 0..100 (fixed scale so rooms compare honestly)
+  const W = 300, H = 72, t0 = now - 86400;
+  const x = t => (t - t0) / 86400 * W, y = v => H - v / 100 * H;
+  const grid = [40, 60, 80].map(v =>
+    `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("");
+  // break the line where the sensor was silent for more than 15 min
+  let d = "", prev = null;
+  for (const [t, v] of series) {
+    d += `${prev && t - prev < 900 ? "L" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`;
+    prev = t;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Health score over the last 24 hours">
+    ${grid}<line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="var(--axis)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+    <path d="${d}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <line class="xh" y1="0" y2="${H}" stroke="var(--axis)" stroke-width="1" vector-effect="non-scaling-stroke" visibility="hidden"/>
+  </svg>`;
+}
+
+function wireSpark(el, series, now) {
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = svg.querySelector(".xh");
+  const t0 = now - 86400;
+  const move = ev => {
+    const r = svg.getBoundingClientRect();
+    const t = t0 + (ev.clientX - r.left) / r.width * 86400;
+    let best = null;
+    for (const p of series) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+    if (!best) return;
+    const px = (best[0] - t0) / 86400 * 300;
+    xh.setAttribute("x1", px); xh.setAttribute("x2", px); xh.setAttribute("visibility", "visible");
+    tip.style.display = "block";
+    tip.style.left = `${(best[0] - t0) / 86400 * r.width}px`;
+    tip.style.top = `${(1 - best[1] / 100) * r.height}px`;
+    tip.innerHTML = `<b>${best[1]}</b>/100 · ${new Date(best[0] * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})}`;
+  };
+  svg.addEventListener("pointermove", move);
+  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); });
+}
+
+function render(s) {
+  const now = s.now;
+  $("overall").textContent = s.overall.score ?? "–";
+  $("overall-badge").innerHTML = badge(s.overall.grade);
+  $("policy").innerHTML =
+    `<span class="chip">Auto-fix: <b>${esc(s.policy.level)}</b></span>` +
+    `<span class="chip">Restarts only ${esc(s.policy.quiet)} unless urgent</span>` +
+    (s.policy.dry_run ? `<span class="chip dry">Dry-run: logging fixes, not doing them</span>` : "");
+
+  // findings
+  const pendingBy = {};
+  for (const a of s.actions) if (a.status === "pending") pendingBy[a.finding_key] = a;
+  $("findings").innerHTML = s.findings.length ? s.findings.map(f => {
+    const a = pendingBy[f.key];
+    const fix = a ? `<div class="fix">↻ Auto-fix queued: ${a.kind === "reboot_mesh" ? "restart the whole mesh" : "restart this Deco"}, ${a.urgent ? "now" : "at " + esc(fmtTime(a.scheduled_at))}</div>` : "";
+    return `<div class="card finding">
+      <span class="dot ${f.severity}" style="background:var(--${f.severity})" aria-hidden="true">${SEV[f.severity].icon}</span>
+      <div><div class="title">${esc(f.title)} <span class="muted small">· ${SEV[f.severity].label} · since ${esc(fmtTime(f.first_seen))}</span></div>
+      <div class="muted">${esc(f.detail)}</div>
+      <div class="reco"><b>What to do:</b> ${esc(f.recommendation)}</div>${fix}</div></div>`;
+  }).join("") : `<div class="card allgood">${badge("good")}<span>Nothing to report. Your Wi-Fi is behaving.</span></div>`;
+
+  // rooms
+  $("rooms").innerHTML = s.probes.map((p, i) => {
+    const l = p.latest, w = l.wifi || {}, g = l.gateway || {}, it = l.internet || {};
+    const band = w.freq_mhz ? (w.freq_mhz < 3000 ? "2.4 GHz" : w.freq_mhz < 5950 ? "5 GHz" : "6 GHz") : "";
+    return `<div class="card">
+      <div class="room-head"><span class="name">${esc(p.room)}</span>${badge(p.grade)}</div>
+      <div class="room-head"><span class="room-score">${p.stale ? "–" : l.score}</span>
+        <span class="muted small">${p.stale ? "sensor silent since " + esc(ago(l.ts, now)) : "updated " + esc(ago(l.ts, now))}</span></div>
+      <div class="reasons">${esc((l.reasons || []).join(" · "))}</div>
+      <dl class="metrics">
+        <div class="wide"><dt>Connected to</dt><dd>Deco “${esc(p.node_name || "?")}” · ${esc(band)} · ${n(w.signal_dbm, "dBm")}</dd></div>
+        <div><dt>Lag to Helix</dt><dd>${n(g.avg_ms, "ms", 1)}</dd></div>
+        <div><dt>Loss to Helix</dt><dd>${n(g.loss_pct, "%")}</dd></div>
+        <div><dt>Lag to internet</dt><dd>${n(it.avg_ms, "ms", 1)}</dd></div>
+        <div><dt>Loss to internet</dt><dd>${n(it.loss_pct, "%")}</dd></div>
+        <div><dt>Local speed</dt><dd>${n(l.lan_mbps, "Mbps")}</dd></div>
+        <div><dt>DNS lookup</dt><dd>${n(l.dns_ms, "ms")}</dd></div>
+      </dl>
+      <div class="spark" id="spark-${i}">${sparkline(p.series, now)}<div class="tip"></div>
+        <div class="cap"><span>24 h ago</span><span>gridlines at 40 · 60 · 80</span><span>now</span></div></div>
+    </div>`;
+  }).join("") || `<div class="card muted">No room sensors have reported yet. See the README to set one up.</div>`;
+  s.probes.forEach((p, i) => wireSpark($(`spark-${i}`), p.series, now));
+
+  // nodes
+  $("nodes").innerHTML = `<tr><th>Deco</th><th>Role</th><th>Status</th><th class="num">Link to mesh (5 GHz)</th><th>Rooms on it</th></tr>` +
+    (s.nodes.map(d => `<tr><td>${esc(d.name || d.mac)} <span class="muted small">${esc(d.model || "")}</span></td>
+      <td>${d.role === "master" ? "Main (wired to Helix)" : "Satellite"}</td>
+      <td>${badge(d.online ? "good" : "critical").replace(d.online ? "Good" : "Critical", d.online ? "Online" : "Offline")}</td>
+      <td class="num">${d.role === "master" ? "–" : n(d.signal_5g, "dBm")}</td>
+      <td>${esc((d.rooms || []).join(", ")) || '<span class="muted">–</span>'}</td></tr>`).join("") ||
+      `<tr><td colspan="5" class="muted">${s.deco_error ? "Can't reach the Deco: " + esc(s.deco_error) : "Waiting for the first poll of the Decos…"}</td></tr>`);
+
+  // actions
+  const ST = {pending: "Queued", done: "Done", "dry-run": "Dry-run", failed: "Failed", cancelled: "Not needed", skipped: "Held back"};
+  $("actions").innerHTML = `<tr><th>When</th><th>Fix</th><th>Why</th><th>Result</th><th class="num">Score before → after</th></tr>` +
+    (s.actions.map(a => {
+      const ba = a.score_before == null ? "–" : `${Math.round(a.score_before)} → ${a.score_after == null ? "…" : a.score_after < 0 ? "no data" : Math.round(a.score_after)}`;
+      const cls = a.score_after != null && a.score_before != null && a.score_after - a.score_before >= 5 ? "better" : "";
+      return `<tr><td>${esc(fmtTime(a.executed_at || a.scheduled_at))}</td>
+        <td>${a.kind === "reboot_mesh" ? "Restart whole mesh" : "Restart one Deco"}</td>
+        <td>${esc(a.reason)}</td><td><b>${esc(ST[a.status] || a.status)}</b> <span class="muted">${esc(a.result || "")}</span></td>
+        <td class="num ${cls}">${ba}</td></tr>`;
+    }).join("") || `<tr><td colspan="5" class="muted">No fixes needed yet.</td></tr>`);
+
+  // outages
+  $("outages").innerHTML = `<tr><th>Started</th><th>What</th><th class="num">Duration</th></tr>` +
+    (s.outages.map(o => `<tr><td>${esc(fmtTime(o.start))}</td>
+      <td>${o.kind === "internet" ? "Internet (Vidéotron side)" : "Home Wi-Fi"}</td>
+      <td class="num">${o.end ? fmtDur(o.end - o.start) : "ongoing (" + fmtDur(now - o.start) + ")"}</td></tr>`).join("") ||
+      `<tr><td colspan="3" class="muted">None. \u{1F389}</td></tr>`);
+
+  // resolved
+  $("resolved").innerHTML = `<tr><th>Fixed</th><th>Problem</th><th class="num">Lasted</th></tr>` +
+    (s.resolved.map(f => `<tr><td>${esc(fmtTime(f.resolved_at))}</td><td>${esc(f.title)}</td>
+      <td class="num">${fmtDur(f.resolved_at - f.first_seen)}</td></tr>`).join("") ||
+      `<tr><td colspan="3" class="muted">Nothing yet.</td></tr>`);
+
+  $("footer").textContent = `Last check ${s.last_tick ? ago(s.last_tick, now) : "pending"} · refreshes every 30 s`;
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("api/summary");
+    if (r.ok) render(await r.json());
+  } catch (e) { $("footer").textContent = "Can't reach the hub: " + e; }
+}
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>

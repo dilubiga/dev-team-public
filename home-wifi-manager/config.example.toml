@@ -1,0 +1,43 @@
+# Copy to /etc/wifimgr/config.toml and edit.
+
+[hub]
+listen_host = "0.0.0.0"
+listen_port = 8080
+db_path = "/var/lib/wifimgr/wifimgr.db"
+# Shared secret the room probes send with each report. Make it long and random:
+#   python3 -c "import secrets; print(secrets.token_urlsafe(24))"
+probe_token = "change-me"
+timezone = "America/Toronto"   # Montréal time
+poll_seconds = 60
+retention_days = 30
+
+[deco]
+# IP of the MAIN Deco X20 (the one wired to the Helix). In access-point mode the
+# Helix hands it an address: find it in the Deco app (tap the unit) and reserve
+# it in the Helix so it never changes.
+host = "192.168.0.50"
+username = "admin"
+# The password you use to sign in to the Deco app.
+password = ""
+# Your Deco network name(s). Anything else on your channel counts as interference.
+ssids = ["MyHomeWifi"]
+# Names that give away the Helix's own Wi-Fi (it should be OFF when Decos are in AP mode).
+helix_ssid_hints = ["videotron", "helix"]
+
+[policy]
+# alert     = never touch anything, just tell me
+# safe      = restart a node / the mesh, during quiet hours, with cooldowns (recommended)
+# autopilot = also restart the whole mesh when a node drops off entirely
+level = "safe"
+# Leave true for the first few days: actions are logged as "would have done" but not run.
+dry_run = true
+quiet_start = "02:30"
+quiet_end = "05:00"
+node_cooldown_hours = 12
+mesh_cooldown_hours = 24
+max_actions_per_day = 3
+
+# Optional: pin a Wi-Fi radio (BSSID, as seen by a probe) to a Deco unit's MAC
+# if the automatic matching guesses wrong.
+[bssid_map]
+# "aa:bb:cc:dd:ee:f1" = "aa:bb:cc:dd:ee:f0"

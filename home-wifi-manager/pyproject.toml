@@ -1,0 +1,30 @@
+[project]
+name = "wifimgr"
+version = "0.1.0"
+description = "Home Wi-Fi health monitor and self-healer for a TP-Link Deco mesh"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn>=0.27",
+  "tplinkrouterc6u>=5.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+wifimgr-hub = "wifimgr.hub:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["wifimgr"]
+
+[tool.setuptools.package-data]
+wifimgr = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "probe"]

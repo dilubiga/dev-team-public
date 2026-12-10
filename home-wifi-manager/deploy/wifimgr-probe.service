@@ -1,0 +1,16 @@
+[Unit]
+Description=Home Wi-Fi Manager room sensor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# root is needed for "iw scan" (seeing neighbouring networks)
+EnvironmentFile=/etc/wifimgr-probe.env
+# Wi-Fi power saving makes a sensor look laggier than a real phone would be.
+ExecStartPre=-/usr/sbin/iw dev wlan0 set power_save off
+ExecStart=/usr/bin/python3 /opt/wifimgr-probe/wifimgr_probe.py --hub ${HUB} --token ${TOKEN} --id ${PROBE_ID} --room ${ROOM}
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

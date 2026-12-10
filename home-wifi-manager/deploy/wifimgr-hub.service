@@ -1,0 +1,16 @@
+[Unit]
+Description=Home Wi-Fi Manager hub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=wifimgr
+ExecStart=/opt/wifimgr/venv/bin/wifimgr-hub --config /etc/wifimgr/config.toml
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/wifimgr
+
+[Install]
+WantedBy=multi-user.target

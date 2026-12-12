@@ -526,7 +526,7 @@ The **per-project** `.claude/` layout that Claude Code actually reads:
     ├── project.env                    ← GitHub-project IDs + skills path (per-project)
     ├── PORTING.md                     ← Per-project setup checklist
     ├── settings.json                  ← Team permission policy (commit it)
-    ├── hooks/guard-bash.sh            ← Per-agent Bash guard (+ guard_bash.py)
+    ├── hooks/                         ← guard_bash.py (per agent), guard_oracle.py, trim_output.py, stop_pytest.py
     └── copilot-instructions.md
 ```
 

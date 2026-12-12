@@ -148,12 +148,14 @@ emit_claude_wrapper() {
         echo "model: ${model}"
         # Per-agent PreToolUse guard (hooks/guard_bash.py). The role decides the
         # policy: e.g. only oncall-engineer may call gh/az directly or push.
+        # `|| exit 2` keeps it fail-closed: no Python means Bash is blocked
+        # (a missing interpreter would otherwise be a non-blocking error).
         echo "hooks:"
         echo "  PreToolUse:"
         echo "    - matcher: \"Bash\""
         echo "      hooks:"
         echo "        - type: command"
-        echo "          command: 'bash \"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.sh\" --role ${role}'"
+        echo "          command: 'python \"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py\" --role ${role} || exit 2'"
         echo "---"
         echo
         cat "${body_file}"

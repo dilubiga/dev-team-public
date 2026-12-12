@@ -8,7 +8,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.sh" --role product-manager'
+          command: 'python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role product-manager || exit 2'
 ---
 
 # Product Manager Agent

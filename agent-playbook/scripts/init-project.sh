@@ -225,14 +225,24 @@ copy_if_absent \
     "${PLAYBOOK_ROOT}/templates/settings.json.template" \
     "${TARGET_DIR}/.claude/settings.json"
 
-# Deploy the per-agent PreToolUse guard. Each agent's frontmatter calls
-# .claude/hooks/guard-bash.sh --role <name>. Claude Code only runs project
-# hooks once the folder is trusted (accept the trust prompt on first launch).
+# Deploy the hooks (Python only, so they run the same on Windows):
+#   guard_bash.py    per-agent PreToolUse guard, wired in each agent's frontmatter
+#   guard_oracle.py  PreToolUse Bash: blocks writes to the globs in .claude/oracles.txt
+#   trim_output.py   PostToolUse Bash: shortens long pytest output Claude sees
+#   stop_pytest.py   Stop: refuses to end the turn while the suite is red
+# The last three are declared in .claude/settings.json. Claude Code only runs
+# project hooks once the folder is trusted (accept the trust prompt on first launch).
 HOOKS_DST="${TARGET_DIR}/.claude/hooks"
 mkdir_if_absent "${HOOKS_DST}"
-for hook_file in guard-bash.sh guard_bash.py; do
+for hook_file in _hooklib.py guard_bash.py guard_oracle.py trim_output.py stop_pytest.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/hooks/${hook_file}" "${HOOKS_DST}/${hook_file}"
 done
+
+# Oracles: files no agent may change (golden values, reference datasets).
+# Enforced by guard_oracle.py (Bash) and by deny Edit/Write rules in settings.json.
+copy_if_absent \
+    "${PLAYBOOK_ROOT}/templates/oracles.txt.template" \
+    "${TARGET_DIR}/.claude/oracles.txt"
 
 # Seed env.sh so SWE / QA / execute resolve the Python toolchain uniformly,
 # even on Git Bash for Windows where `pytest` may not be on PATH but `py` is.

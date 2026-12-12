@@ -7,12 +7,12 @@
 #   check   — re-run `build` and fail if working tree changes (CI gate).
 #   clean   — remove generated chatmodes (agents/ are committed).
 
-.PHONY: build test test-demo test-hooks test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean require-bats lint
+.PHONY: build test test-demo test-demo-hooks test-hooks test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean require-bats lint
 
 build:
 	@bash scripts/build-prompts.sh
 
-test: test-tracker test-scripts test-hooks test-demo
+test: test-tracker test-scripts test-hooks test-demo test-demo-hooks
 
 # The example project the team is demonstrated on (examples/bs-demo).
 test-demo:
@@ -20,6 +20,11 @@ test-demo:
 
 test-hooks:
 	@python -m pytest hooks/tests/ -q
+
+# Phase 2 demo, offline half: pipes payloads into the deployed hooks (no API call).
+# The live half (claude -p on haiku) is `python scripts/demos/phase2.py`.
+test-demo-hooks:
+	@python scripts/demos/phase2.py --offline --out /dev/null
 
 test-tracker: test-tracker-bats test-tracker-pytest
 
@@ -48,6 +53,7 @@ require-bats:
 
 lint:
 	@shellcheck -S warning scripts/*.sh scripts/lib/*.sh lib/tracker/*.sh hooks/*.sh
+	@python -m ruff check --line-length 120 hooks/ scripts/demos/
 
 # Re-run build and fail if the working tree changes (CI gate).
 check: build

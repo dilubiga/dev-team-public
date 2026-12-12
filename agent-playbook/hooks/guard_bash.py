@@ -1,123 +1,69 @@
-"""PreToolUse guard for the agent team's Bash calls.
+"""PreToolUse guard for the agent team's Bash calls (per role).
 
-Claude Code runs this before every Bash tool call made by an agent whose
-frontmatter wires it in (see scripts/build-prompts.sh). It reads the hook
-payload as JSON on stdin and either stays silent (allow), or prints a
-PreToolUse decision ("deny" or "ask") with a reason the agent can act on.
+Wired into each agent's frontmatter by scripts/build-prompts.sh:
 
-This is a seatbelt, not a sandbox: it stops the team's documented rules from
-being broken by accident ("never push", "never call gh/az directly"), not a
-determined adversary. Real isolation belongs to permissions and the sandbox.
+    python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role <agent-name>
 
-Usage (from a hook):  guard_bash.py --role <agent-name>
+It stays silent (allow), or prints a PreToolUse decision ("deny" or "ask")
+with a reason the agent can act on. Policies:
+
+- every role: no force push / reset --hard / clean -f / --no-verify, no
+  recursive delete of / ~ . *, no reading credential files through Bash
+  (the sandbox hides them on macOS/Linux/WSL2, not on native Windows);
+- team roles: no direct `gh` / `az` (use `tracker_*`), no `git push`;
+- oncall-engineer: may use `gh` / `az`; `git push` asks the human;
+- product-manager, technical-writer: allow-list only (env, tracker verbs,
+  read-only git and file inspection). They have no other execution rights.
+
+A `deny` from agent frontmatter is honoured in every permission mode
+(an `allow` from frontmatter is ignored since 2.1.345, so this hook never
+allows anything). It is a seatbelt, not a sandbox.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import re
-import shlex
 import sys
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
-from typing import Literal
 
-Decision = Literal["deny", "ask"]
+from _hooklib import (
+    UnparseableCommand,
+    Verdict,
+    emit_pretooluse,
+    program,
+    read_payload,
+    simple_commands,
+)
 
 # Roles allowed to call the platform CLIs directly and to push (after asking).
-# Every other role — including unknown ones — gets the strict policy.
 PLATFORM_ROLES = frozenset({"oncall-engineer"})
+# Roles without general execution rights: only ALLOWED_PROGRAMS run.
+ALLOWLIST_ROLES = frozenset({"product-manager", "technical-writer"})
 
 TRACKER_CLIS = frozenset({"gh", "az"})
-# Words that run the next word as a command: `sudo gh …`, `env X=1 az …`.
-COMMAND_PREFIXES = frozenset({"sudo", "env", "command", "exec", "time", "nohup", "nice", "builtin", "xargs"})
-SHELLS = frozenset({"bash", "sh", "zsh", "dash"})
-SEPARATORS = frozenset({";", "&&", "||", "|", "&", "(", ")", "\n", "|&", ";;"})
-ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-HEREDOC_START = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 DANGEROUS_RM_TARGETS = frozenset({"/", "/*", "~", "~/", "~/*", ".", "./", "..", "../", "*", "$HOME"})
 
+ALLOWED_PROGRAMS = frozenset(
+    {"cd", "pwd", "ls", "cat", "head", "tail", "wc", "grep", "rg", "find", "echo", "printf",
+     "test", "[", "true", "false", "date", "check_toolchain", "sort", "uniq", "diff"}
+)
+READ_ONLY_GIT = frozenset({"status", "diff", "log", "show", "rev-parse", "ls-files", "blame", "branch"})
 
-@dataclass(frozen=True)
-class Verdict:
-    """A blocking or confirming decision for one Bash command."""
-
-    decision: Decision
-    reason: str
-
-
-def strip_heredocs(command: str) -> str:
-    """Drop heredoc bodies: they are data (issue bodies, reports), not commands."""
-    out: list[str] = []
-    delimiter: str | None = None
-    for line in command.split("\n"):
-        if delimiter is not None:
-            if line.strip() == delimiter:
-                delimiter = None
-            continue
-        out.append(line)
-        match = HEREDOC_START.search(line)
-        if match:
-            delimiter = match.group(2)
-    return "\n".join(out)
-
-
-def tokenize(command: str) -> list[str]:
-    """Split a shell command into words and control operators."""
-    text = strip_heredocs(command).replace("`", " ; ").replace("$(", " ( ")
-    lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()\n")
-    lexer.whitespace = " \t\r"
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    return list(lexer)
-
-
-def segments(tokens: Iterable[str]) -> Iterator[list[str]]:
-    """Yield simple commands, split on control operators."""
-    current: list[str] = []
-    for tok in tokens:
-        if tok in SEPARATORS or set(tok) <= set(";&|()\n"):
-            if current:
-                yield current
-            current = []
-        else:
-            current.append(tok)
-    if current:
-        yield current
-
-
-def program(word: str) -> str:
-    """Normalise `/usr/bin/gh`, `gh.exe`, `az.cmd` to the bare program name."""
-    name = word.replace("\\", "/").rsplit("/", 1)[-1].lower()
-    for suffix in (".exe", ".cmd", ".bat"):
-        if name.endswith(suffix):
-            return name[: -len(suffix)]
-    return name
-
-
-def strip_prefixes(words: list[str]) -> list[str]:
-    """Skip env assignments and wrapper commands to reach the real program."""
-    i = 0
-    while i < len(words):
-        word = words[i]
-        if ASSIGNMENT.match(word):
-            i += 1
-        elif program(word) in COMMAND_PREFIXES:
-            i += 1
-            while i < len(words) and words[i].startswith("-"):
-                i += 1  # wrapper flags, e.g. `sudo -E`, `xargs -0`
-        else:
-            break
-    return words[i:]
+CREDENTIAL_PATH = re.compile(
+    r"(^|[/~=])\.ssh(/|$)(?!known_hosts)"
+    r"|(^|[/~=])\.(aws|azure|gnupg|okta|snowflake)(/|$)"
+    r"|\.config/(gcloud|gh)(/|$)"
+    r"|(^|/)\.vault-token$|(^|/)\.terraformrc$|\.terraform\.d/credentials"
+    r"|(^|/)\.netrc$|(^|/)\.git-credentials$"
+    r"|(^|/)\.env(\.(?!example$|sample$|template$)[^/]+)?$"
+)
 
 
 def check_git(args: list[str], role: str) -> Verdict | None:
     """Rules for `git <subcommand> …`."""
-    # Skip global options such as `git -C dir` / `git --no-pager`.
     i = 0
     while i < len(args) and args[i].startswith("-"):
-        i += 2 if args[i] in ("-C", "-c") else 1
+        i += 2 if args[i] in ("-C", "-c") else 1  # global options: git -C dir, git --no-pager
     if i >= len(args):
         return None
     sub, rest = args[i], args[i + 1 :]
@@ -163,7 +109,7 @@ def check_git(args: list[str], role: str) -> Verdict | None:
 
 
 def check_rm(args: list[str]) -> Verdict | None:
-    """Block recursive force-removal of the root, home, or the whole project."""
+    """Block recursive removal of the root, home, or the whole project."""
     flags = "".join(a.lstrip("-") for a in args if a.startswith("-") and not a.startswith("--"))
     recursive = "r" in flags.lower() or "--recursive" in args
     targets = [a for a in args if not a.startswith("-")]
@@ -172,13 +118,38 @@ def check_rm(args: list[str]) -> Verdict | None:
     return None
 
 
-def check_segment(words: list[str], role: str, depth: int = 0) -> Verdict | None:
-    """Check one simple command (recursing into `bash -c '…'`)."""
-    words = strip_prefixes(words)
-    if not words:
+def check_allowlisted(prog: str, args: list[str], role: str) -> Verdict | None:
+    """PM / tech-writer: only environment, tracker and read-only inspection commands."""
+    if prog in ("source", ".") and args and args[0].replace("\\", "/").endswith(".claude/env.sh"):
         return None
+    if prog.startswith("tracker_") or prog in ALLOWED_PROGRAMS:
+        if prog == "find" and any(a in ("-exec", "-execdir", "-delete", "-ok") for a in args):
+            return Verdict("deny", f"The {role} agent may inspect files with find, not run or delete through it.")
+        return None
+    if prog == "git":
+        sub = next((a for a in args if not a.startswith("-")), "")
+        if sub in READ_ONLY_GIT and not (sub == "branch" and any(a in ("-d", "-D", "-m", "-M") for a in args)):
+            return None
+    return Verdict(
+        "deny",
+        f"The {role} agent has no execution rights beyond `source .claude/env.sh`, `tracker_*` verbs and "
+        f"read-only inspection (`{prog}` is not one of them). Write files with the Write/Edit tools; "
+        "ask the orchestrator for anything else.",
+    )
+
+
+def check_words(words: list[str], role: str) -> Verdict | None:
+    """Check one simple command (program first)."""
     prog, args = program(words[0]), words[1:]
 
+    if any(CREDENTIAL_PATH.search(a.replace("\\", "/")) for a in args):
+        return Verdict(
+            "deny",
+            "Credential files (~/.ssh, ~/.aws, gcloud, Azure, GnuPG, .env, …) are never read by agents. "
+            "If a task seems to need a secret, stop and ask the ideator.",
+        )
+    if role in ALLOWLIST_ROLES:
+        return check_allowlisted(prog, args, role)
     if prog in TRACKER_CLIS and role not in PLATFORM_ROLES:
         return Verdict(
             "deny",
@@ -189,27 +160,22 @@ def check_segment(words: list[str], role: str, depth: int = 0) -> Verdict | None
         return check_git(args, role)
     if prog == "rm":
         return check_rm(args)
-    if prog in SHELLS and "-c" in args and depth < 3:
-        idx = args.index("-c")
-        if idx + 1 < len(args):
-            return check_command(args[idx + 1], role, depth + 1)
     return None
 
 
-def check_command(command: str, role: str, depth: int = 0) -> Verdict | None:
+def check_command(command: str, role: str) -> Verdict | None:
     """Return the strictest verdict across every simple command in `command`."""
     try:
-        tokens = tokenize(command)
-    except ValueError:
-        # Unbalanced quotes etc. Don't guess: make a human look at it.
+        commands = list(simple_commands(command))
+    except UnparseableCommand:
         return Verdict(
             "ask",
             "The guard could not parse this command (unbalanced quotes?). Confirm it's safe, "
             "or rewrite it more simply.",
         )
     asked: Verdict | None = None
-    for seg in segments(tokens):
-        verdict = check_segment(seg, role, depth)
+    for words in commands:
+        verdict = check_words(words, role)
         if verdict and verdict.decision == "deny":
             return verdict
         asked = asked or verdict
@@ -217,32 +183,16 @@ def check_command(command: str, role: str, depth: int = 0) -> Verdict | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description="Per-role PreToolUse guard for Bash.")
     parser.add_argument("--role", required=True, help="agent name, e.g. software-engineer")
     role = parser.parse_args(argv).role
 
-    try:
-        payload = json.load(sys.stdin)
-    except json.JSONDecodeError as exc:
-        print(f"guard-bash: malformed hook input ({exc}); blocking to be safe.", file=sys.stderr)
-        return 2
+    payload = read_payload()
     if payload.get("tool_name") != "Bash":
         return 0
-    command = (payload.get("tool_input") or {}).get("command") or ""
-
-    verdict = check_command(command, role)
-    if verdict is None:
-        return 0
-    json.dump(
-        {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": verdict.decision,
-                "permissionDecisionReason": f"[guard:{role}] {verdict.reason}",
-            }
-        },
-        sys.stdout,
-    )
+    verdict = check_command((payload.get("tool_input") or {}).get("command") or "", role)
+    if verdict is not None:
+        emit_pretooluse(verdict, f"guard:{role}")
     return 0
 
 

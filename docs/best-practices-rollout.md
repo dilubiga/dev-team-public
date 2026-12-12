@@ -101,9 +101,27 @@ Capturés via `--settings`, anonymisés, gardés comme fixtures de test dans `ag
 | — | `# Compact instructions` (nouveau) |
 
 ### Phase 2 — Hooks déterministes
-- [ ] (a) Tentative d'éditer un golden bloquée
-- [ ] (b) Un test rouge empêche la fin de tour
-- [ ] (c) Pas de boucle infinie sur Stop
+Preuve : `docs/demos/phase2.md` (généré par `agent-playbook/scripts/demos/phase2.py` : 9/9 vérifications, 4 appels `claude -p` sur haiku, **0,0146 $**). La moitié hors ligne (payloads envoyés aux hooks, gratuite) tourne dans `make test`.
+- [x] (a) Tentative d'éditer un golden bloquée : `sed -i` refusé par `guard_oracle.py` (exit 2, raison renvoyée au modèle) ; Edit refusé par `deny Edit(./tests/golden/**)` (présent dans `permission_denials`) ; sha256 du golden identique avant et après
+- [x] (b) Un test rouge empêche la fin de tour : premier Stop refusé (`stop_pytest.py` exit 2 avec la queue de pytest), le modèle a repris la main et expliqué l'échec
+- [x] (c) Pas de boucle infinie sur Stop : événements Stop enregistrés `[false, true]`, la session se termine (exit 0, 3 tours) alors que la suite est toujours rouge
+- [x] En plus : `trim_output.py` vérifié en direct. Une sortie pytest de 310 lignes arrive au modèle en 101 lignes (en-tête « N lignes masquées » + 100 dernières). Le placement `hookSpecificOutput.updatedToolOutput` est donc confirmé, pas supposé.
+
+#### Ce qui a changé
+| Avant | Après |
+|---|---|
+| `guard-bash.sh` (wrapper bash) → `guard_bash.py` | Frontmatter : `python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role <r> \|\| exit 2`. Le wrapper reste dans le dépôt, marqué DEPRECATED, et n'est plus déployé (tu as demandé de ne rien supprimer). `\|\| exit 2` garde le comportement *fail-closed* du wrapper : sans Python, Bash est bloqué. |
+| PM / TW : Bash libre (sauf règles communes) | **Liste blanche** : `source .claude/env.sh`, `tracker_*`, lecture (ls, cat, grep, find sans -exec/-delete…), git en lecture seule |
+| Lectures de credentials par Bash non filtrées | Refusées pour tous les rôles (`~/.ssh` sauf known_hosts/*.pub, `~/.aws`, `~/.azure`, `~/.gnupg`, `~/.config/gcloud|gh`, `.netrc`, `.git-credentials`, `.env*` sauf .example/.sample/.template…). Utile surtout sur Windows, sans sandbox. |
+| — | `guard_oracle.py` (PreToolUse Bash) : globs de `.claude/oracles.txt` (template `templates/oracles.txt.template`, défaut `tests/golden/**`). Couvre `sed -i`/`perl -i` (y compris `-pi`), `mv`, `rm`, `cp`/`install`/`ln`/`rsync` (destination), `dd of=`, `>`/`>>`, `tee`, `truncate`, `git checkout/restore/rm/mv/clean/stash`, les `cd` qui précèdent, `bash -c '…'`, et les dossiers parents (`rm -rf tests`). |
+| — | `stop_pytest.py` (Stop, dans `settings.json` : dans le frontmatter il deviendrait SubagentStop) : `stop_hook_active` → exit 0 ; pas de tests → exit 0 ; `STOP_PYTEST=0` le coupe ; timeout `STOP_PYTEST_TIMEOUT` (300 s) → erreur non bloquante ; rouge → exit 2 + 40 dernières lignes. |
+| — | `trim_output.py` (PostToolUse Bash) : ne touche qu'aux commandes pytest ; seuils `TRIM_OUTPUT_MAX_LINES` (150) / `TRIM_OUTPUT_KEEP_LINES` (100). Ne change que ce que voit Claude, pas l'exécution. |
+| Code dupliqué dans le guard | `hooks/_hooklib.py` (lecture du payload, découpage shell, heredocs, redirections, globs) partagé par les quatre hooks |
+| `settings.json.template` : permissions seules | + bloc `hooks` (oracle, trim, stop) + `deny Edit/Write(./tests/golden/**)` |
+| `make lint` : shellcheck | + `ruff` sur `hooks/` et `scripts/demos/` |
+| 112 tests de hooks | **162** (`hooks/tests/test_new_hooks.py` : 50 tests construits sur les payloads réels) |
+
+Écart signalé : l'oracle par Bash est une **liste noire de commandes d'écriture**, donc best-effort. `python -c "open('tests/golden/x','w')"` passe. La vraie barrière pour Bash sera le sandbox en phase 4 (sauf Windows natif). Les règles `deny Edit/Write` sont, elles, étanches pour les outils de fichiers.
 
 ### Phase 3 — Rôles
 - [ ] Tableau rôle → tools → model → effort → isolation
@@ -138,3 +156,8 @@ Capturés via `--settings`, anonymisés, gardés comme fixtures de test dans `ag
 
 ## Ce que je n'ai pas pu vérifier
 *(complété au fil des phases)*
+
+- **Exécution sous Windows** (phase 2) : toutes les démos ont tourné sous Linux. Non vérifiés : que `python` désigne bien Python 3 sur ton poste (et pas l'alias du Microsoft Store), que Git Bash transmet `$CLAUDE_PROJECT_DIR` avec des chemins `C:\…` que Python accepte, et que `|| exit 2` est interprété si Claude Code retombe sur PowerShell (pas de Git Bash). Test à faire chez toi : `python agent-playbook/scripts/demos/phase2.py --offline`.
+- **Hooks de projet en dossier « trusted »** (phase 2) : les démos passent les hooks par `--settings`, parce que le classifieur m'a refusé de marquer un dossier comme trusted. Le chemin normal (`.claude/settings.json` d'un projet trusted) n'a pas été exécuté.
+- **Hooks de frontmatter** (`guard_bash.py --role …`) : couverts par 112 tests unitaires, pas par un run d'agent réel (même raison : trust).
+- **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $). Les 5 $ des phases 7–8 sont intacts.

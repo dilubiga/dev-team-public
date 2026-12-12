@@ -137,10 +137,10 @@ def test_deny_wins_over_ask_in_compound_command() -> None:
     assert decision("git push -u origin main && gh run list --limit 1; rm -rf /", ONCALL) == "deny"
 
 
-# ── End to end through the shell wrapper, as Claude Code invokes it ──────────
+# ── End to end as Claude Code invokes it: python guard_bash.py --role <role> ──────────
 def run_hook(payload: dict, role: str = SWE) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", str(HOOKS_DIR / "guard-bash.sh"), "--role", role],
+        [sys.executable, str(HOOKS_DIR / "guard_bash.py"), "--role", role],
         input=json.dumps(payload),
         capture_output=True,
         text=True,
@@ -172,10 +172,73 @@ def test_wrapper_fails_closed_on_bad_input() -> None:
     result = run_hook({}, SWE)  # valid JSON but no tool -> allowed
     assert result.returncode == 0
     bad = subprocess.run(
-        ["bash", str(HOOKS_DIR / "guard-bash.sh"), "--role", SWE],
+        [sys.executable, str(HOOKS_DIR / "guard_bash.py"), "--role", SWE],
         input="not json",
         capture_output=True,
         text=True,
         check=False,
     )
     assert bad.returncode == 2
+
+
+# ── Allow-list roles (product-manager, technical-writer) ────────────────────
+@pytest.mark.parametrize("role", ["product-manager", "technical-writer"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        "source .claude/env.sh && tracker_transition --id 3 --from-state groom --to-state ready-for-dev",
+        "tracker_comment_issue --id 3 --body \"$(cat <<'EOF'\n## Groomed Specification\nEOF\n)\"",
+        "git status && git log --oneline -5 && git diff --stat",
+        "ls _docs && grep -rn 'delta' src/ | head",
+        "find . -name '*.py' | wc -l",
+    ],
+)
+def test_allowlist_roles_can_inspect_and_use_tracker(role: str, command: str) -> None:
+    assert decision(command, role) == "allow"
+
+
+@pytest.mark.parametrize("role", ["product-manager", "technical-writer"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python -m pytest -q",
+        "${PYTEST} -q",
+        "pip install requests",
+        "make build",
+        "git commit -m x",
+        "git checkout -b feature",
+        "find . -name '*.pyc' -delete",
+        "bash -c 'python script.py'",
+        "source other.sh",
+    ],
+)
+def test_allowlist_roles_cannot_execute(role: str, command: str) -> None:
+    assert decision(command, role) == "deny"
+
+
+def test_swe_is_not_allowlisted() -> None:
+    assert decision("python -m pytest -q", SWE) == "allow"
+
+
+# ── Credentials are never read through Bash, whatever the role ──────────────
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat ~/.ssh/id_ed25519",
+        "cat ~/.ssh/id_*",
+        "head -1 $HOME/.aws/credentials",
+        "cp ~/.config/gcloud/application_default_credentials.json /tmp/x",
+        "cat .env",
+        "grep TOKEN .env.local",
+        "base64 ~/.netrc",
+        "tar czf /tmp/k.tgz ~/.gnupg",
+    ],
+)
+@pytest.mark.parametrize("role", [SWE, ONCALL, "tester"])
+def test_credential_reads_denied(command: str, role: str) -> None:
+    assert decision(command, role) == "deny"
+
+
+@pytest.mark.parametrize("command", ["cat .env.example", "cat ~/.ssh/known_hosts", "source .claude/env.sh"])
+def test_non_secret_lookalikes_allowed(command: str) -> None:
+    assert decision(command, SWE) == "allow"

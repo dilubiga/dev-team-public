@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# DEPRECATED (2026-12): no longer deployed or referenced. Agents now call
+#   python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role <name> || exit 2
+# (hooks are Python-only so they behave the same on Windows; `|| exit 2` keeps
+# the fail-closed behaviour below). Kept for projects initialised before then.
+#
 # PreToolUse hook entry point: finds a Python 3.8+ (python3 / python / py, so
 # it works on Git Bash for Windows too) and runs guard_bash.py with the same
 # arguments. Wired into each agent's frontmatter by scripts/build-prompts.sh.

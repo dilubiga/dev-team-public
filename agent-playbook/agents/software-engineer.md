@@ -8,7 +8,7 @@ hooks:
     - matcher: "Bash"
       hooks:
         - type: command
-          command: 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-bash.sh" --role software-engineer'
+          command: 'python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role software-engineer || exit 2'
 ---
 
 # Software Engineer Agent

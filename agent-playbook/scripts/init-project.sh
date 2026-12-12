@@ -171,7 +171,7 @@ mkdir_if_absent "${TARGET_DIR}/.claude/templates"
 mkdir_if_absent "${TARGET_DIR}/.claude/templates/qa-standards"
 
 # Copy agent files (each agent handles both file-based and GitHub modes)
-for agent in product-manager software-engineer tester oncall-engineer refactoring-reviewer technical-writer; do
+for agent in product-manager software-engineer tester qa-reviewer oncall-engineer refactoring-reviewer technical-writer; do
     src="${PLAYBOOK_ROOT}/agents/${agent}.md"
     dst="${TARGET_DIR}/.claude/agents/${agent}.md"
     if [[ ! -f "${src}" ]]; then
@@ -234,9 +234,23 @@ copy_if_absent \
 # project hooks once the folder is trusted (accept the trust prompt on first launch).
 HOOKS_DST="${TARGET_DIR}/.claude/hooks"
 mkdir_if_absent "${HOOKS_DST}"
-for hook_file in _hooklib.py guard_bash.py guard_oracle.py trim_output.py stop_pytest.py; do
+for hook_file in _hooklib.py guard_bash.py guard_oracle.py guard_write_scope.py trim_output.py stop_pytest.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/hooks/${hook_file}" "${HOOKS_DST}/${hook_file}"
 done
+
+# Python helpers used by the agents and /execute:
+#   worktree_handoff.py  brings the SWE's worktree diff back into the main checkout
+#   spec_to_tests.py     tester: acceptance tests from the spec alone (sandboxed claude -p)
+SCRIPTS_DST="${TARGET_DIR}/.claude/scripts"
+mkdir_if_absent "${SCRIPTS_DST}"
+for script_file in worktree_handoff.py spec_to_tests.py; do
+    copy_if_absent "${PLAYBOOK_ROOT}/scripts/${script_file}" "${SCRIPTS_DST}/${script_file}"
+done
+
+# Gitignored files Claude Code copies into worktrees (the SWE runs in one).
+copy_if_absent \
+    "${PLAYBOOK_ROOT}/templates/worktreeinclude.template" \
+    "${TARGET_DIR}/.worktreeinclude"
 
 # Oracles: files no agent may change (golden values, reference datasets).
 # Enforced by guard_oracle.py (Bash) and by deny Edit/Write rules in settings.json.

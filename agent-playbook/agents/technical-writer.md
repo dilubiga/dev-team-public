@@ -3,6 +3,7 @@ name: technical-writer
 description: Produces reference / theory / user-facing documentation for every implemented feature that warrants it. Runs after PM acceptance, before the issue is fully closed. Writes to _docs/ — uses LaTeX-friendly Markdown when the feature involves domain math.
 tools: Read, Edit, Write, Glob, Grep, Bash
 model: sonnet
+effort: medium
 hooks:
   PreToolUse:
     - matcher: "Bash"

@@ -192,3 +192,40 @@ def test_trim_recognises_pytest_spellings(tmp_path: Path, command: str) -> None:
     stdout = "\n".join(str(i) for i in range(300))
     expanded = command.replace("${PYTEST}", "python -m pytest")
     assert run("trim_output.py", post(expanded, stdout), tmp_path).stdout
+
+
+# ── guard_write_scope ────────────────────────────────────────────────────────
+TESTER_SCOPE = ["tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
+
+
+def scope_run(project: Path, tool: str, file_path: str) -> subprocess.CompletedProcess[str]:
+    data = payload("PreToolUse", cwd=str(project), tool_name=tool,
+                   tool_input={"file_path": file_path, "content": "x"})
+    args = [a for glob in TESTER_SCOPE for a in ("--allow", glob)]
+    return subprocess.run(
+        [sys.executable, str(HOOKS_DIR / "guard_write_scope.py"), *args],
+        input=json.dumps(data), capture_output=True, text=True, check=False,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)},
+    )
+
+
+@pytest.mark.parametrize("rel", ["tests/test_spec.py", "tests/spec/test_issue_7.py", "src/pkg/test_x.py",
+                                 "tests/conftest.py", "pkg/conftest.py"])
+def test_write_scope_allows_test_files(tmp_path: Path, rel: str) -> None:
+    assert scope_run(tmp_path, "Write", str(tmp_path / rel)).returncode == 0
+
+
+@pytest.mark.parametrize("rel", ["src/bs_demo/pricing.py", "pyproject.toml", "CLAUDE.md", ".claude/settings.json"])
+def test_write_scope_refuses_source_files(tmp_path: Path, rel: str) -> None:
+    result = scope_run(tmp_path, "Edit", str(tmp_path / rel))
+    assert result.returncode == 2 and "write scope" in result.stderr
+
+
+def test_write_scope_refuses_outside_project(tmp_path: Path) -> None:
+    result = scope_run(tmp_path / "proj", "Write", "/etc/test_x.py")
+    assert result.returncode == 2 and "outside the project" in result.stderr
+
+
+def test_write_scope_resolves_relative_paths_against_cwd(tmp_path: Path) -> None:
+    assert scope_run(tmp_path, "Write", "tests/test_rel.py").returncode == 0
+    assert scope_run(tmp_path, "Write", "../tests/test_escape.py").returncode == 2

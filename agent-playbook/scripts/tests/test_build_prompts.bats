@@ -28,7 +28,9 @@ teardown() { rm -rf "${TMPDIR}"; }
     [ -f "${AGENTS_OUT}/sample.md" ]
     grep -q '^name: sample$' "${AGENTS_OUT}/sample.md"
     grep -q '^tools: ' "${AGENTS_OUT}/sample.md"
-    grep -q '^model: inherit$' "${AGENTS_OUT}/sample.md"
+    grep -q '^model: sonnet$' "${AGENTS_OUT}/sample.md"
+    grep -q '^effort: low$' "${AGENTS_OUT}/sample.md"
+    ! grep -q 'inherit' "${AGENTS_OUT}/sample.md"
     grep -q '^hooks:$' "${AGENTS_OUT}/sample.md"
     grep -qF "command: 'python \"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py\" --role sample || exit 2'" "${AGENTS_OUT}/sample.md"
     ! grep -q 'guard-bash.sh' "${AGENTS_OUT}/sample.md"

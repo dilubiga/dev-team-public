@@ -56,14 +56,18 @@ declare -A CLAUDE_DESCRIPTION=(
     [technical-writer]="Produces reference / theory / user-facing documentation for every implemented feature that warrants it. Runs after PM acceptance, before the issue is fully closed. Writes to _docs/ — uses LaTeX-friendly Markdown when the feature involves domain math."
     [oncall-engineer]="Two jobs — (1) diagnoses and fixes CI/CD/infra failures, never touching feature logic; (2) initialises a new project repo (git init + remote setup + tracker bootstrap). Read the invocation to know which job applies."
     [refactoring-reviewer]="Reviews existing code against the project's coding standards and produces a prioritized refactoring plan. Never changes code directly — produces a structured report that feeds into the normal PM→SWE→QA pipeline as a set of refactoring tasks."
+    [qa-reviewer]="Read-only reviewer of an implemented diff (bugs, numerical issues, edge cases, missing tests). No style remarks. Cannot write files or run commands. Returns its findings as its final message for the orchestrator to post."
     [sample]="Sample agent used only by the build-prompts.sh test suite."
 )
 
 declare -A CLAUDE_TOOLS=(
     [product-manager]="Read, Edit, Write, Glob, Grep, Bash"
     [software-engineer]="Read, Edit, Write, Bash, Glob, Grep"
-    # Tester verifies, never fixes: no Edit/Write. Reports go through tracker_* (Bash).
-    [tester]="Read, Bash, Glob, Grep"
+    # Tester writes tests from the spec (Write/Edit confined to test files by
+    # guard_write_scope.py) and gives the verdict. Never touches source code.
+    [tester]="Read, Write, Edit, Bash, Glob, Grep"
+    # QA reviewer reads only: no Write, no Edit, no Bash (cannot execute anything).
+    [qa-reviewer]="Read, Grep, Glob"
     [technical-writer]="Read, Edit, Write, Glob, Grep, Bash"
     [oncall-engineer]="Read, Edit, Write, Bash, Glob, Grep"
     # Reviewer creates new report/task files but never edits existing code: no Edit.
@@ -71,17 +75,45 @@ declare -A CLAUDE_TOOLS=(
     [sample]="Read, Bash"
 )
 
-# Model per role (Claude Code alias). Judgment-heavy gates get the strongest
-# model; well-scoped production work gets a cheaper one. "inherit" = whatever
-# the session runs on, so the ideator controls SWE cost/quality directly.
+# Model per role (Claude Code alias), always explicit: "inherit" made cost and
+# quality depend on whoever launched the session. Rationale per role in
+# docs/best-practices-rollout.md (Phase 3).
 declare -A CLAUDE_MODEL=(
     [product-manager]="opus"
-    [software-engineer]="inherit"
-    [tester]="opus"
+    [software-engineer]="opus"
+    [tester]="sonnet"
+    [qa-reviewer]="haiku"
     [technical-writer]="sonnet"
     [oncall-engineer]="sonnet"
     [refactoring-reviewer]="opus"
-    [sample]="inherit"
+    [sample]="sonnet"
+)
+
+# Effort per role (frontmatter `effort:` — low, medium, high, xhigh, max).
+# Replaces "think hard"-style wording in prompts: the reasoning budget is a
+# setting, not a phrase. Overridden by CLAUDE_CODE_EFFORT_LEVEL if set.
+declare -A CLAUDE_EFFORT=(
+    [product-manager]="high"
+    [software-engineer]="high"
+    [tester]="high"
+    [qa-reviewer]="low"
+    [technical-writer]="medium"
+    [oncall-engineer]="medium"
+    [refactoring-reviewer]="high"
+    [sample]="low"
+)
+
+# Isolation per role (frontmatter `isolation:`). The SWE edits code in its own
+# git worktree; scripts/worktree_handoff.py brings the diff back (see /execute).
+# Needs `worktree.baseRef: "head"` in settings.json, otherwise the worktree
+# starts from the default branch instead of the current branch.
+declare -A CLAUDE_ISOLATION=(
+    [software-engineer]="worktree"
+)
+
+# Extra PreToolUse guards on Write|Edit, per role: allowed path globs.
+declare -A CLAUDE_WRITE_SCOPE=(
+    [tester]="tests/** **/test_*.py **/*_test.py **/conftest.py"
 )
 
 # Copilot tools are passed as a JSON-like inline array in YAML.
@@ -89,10 +121,11 @@ declare -A CLAUDE_MODEL=(
 declare -A COPILOT_TOOLS=(
     [product-manager]="['codebase', 'editFiles', 'search', 'terminal', 'runCommands']"
     [software-engineer]="['codebase', 'editFiles', 'search', 'terminal', 'runCommands']"
-    [tester]="['codebase', 'search', 'terminal', 'runCommands']"
+    [tester]="['codebase', 'editFiles', 'search', 'terminal', 'runCommands']"
     [technical-writer]="['codebase', 'editFiles', 'search', 'terminal']"
     [oncall-engineer]="['codebase', 'editFiles', 'search', 'terminal', 'runCommands']"
     [refactoring-reviewer]="['codebase', 'search', 'terminal']"
+    [qa-reviewer]="['codebase', 'search']"
     [sample]="['codebase', 'terminal']"
 )
 
@@ -146,16 +179,36 @@ emit_claude_wrapper() {
         echo "description: ${desc}"
         echo "tools: ${tools}"
         echo "model: ${model}"
-        # Per-agent PreToolUse guard (hooks/guard_bash.py). The role decides the
-        # policy: e.g. only oncall-engineer may call gh/az directly or push.
-        # `|| exit 2` keeps it fail-closed: no Python means Bash is blocked
-        # (a missing interpreter would otherwise be a non-blocking error).
-        echo "hooks:"
-        echo "  PreToolUse:"
-        echo "    - matcher: \"Bash\""
-        echo "      hooks:"
-        echo "        - type: command"
-        echo "          command: 'python \"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py\" --role ${role} || exit 2'"
+        echo "effort: ${CLAUDE_EFFORT[${role}]:-medium}"
+        if [[ -n "${CLAUDE_ISOLATION[${role}]:-}" ]]; then
+            echo "isolation: ${CLAUDE_ISOLATION[${role}]}"
+        fi
+        local scope="${CLAUDE_WRITE_SCOPE[${role}]:-}"
+        if [[ "${tools}" == *Bash* || -n "${scope}" ]]; then
+            echo "hooks:"
+            echo "  PreToolUse:"
+        fi
+        if [[ "${tools}" == *Bash* ]]; then
+            # Per-agent Bash guard (hooks/guard_bash.py). The role decides the
+            # policy: e.g. only oncall-engineer may call gh/az directly or push.
+            # `|| exit 2` keeps it fail-closed: no Python means Bash is blocked
+            # (a missing interpreter would otherwise be a non-blocking error).
+            echo "    - matcher: \"Bash\""
+            echo "      hooks:"
+            echo "        - type: command"
+            echo "          command: 'python \"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py\" --role ${role} || exit 2'"
+        fi
+        if [[ -n "${scope}" ]]; then
+            # Write/Edit confined to the role's globs (hooks/guard_write_scope.py).
+            # read -a splits on spaces without glob expansion (tests/** must stay literal).
+            local glob args="" globs=()
+            read -r -a globs <<< "${scope}"
+            for glob in "${globs[@]}"; do args+=" --allow '${glob}'"; done
+            echo "    - matcher: \"Write|Edit\""
+            echo "      hooks:"
+            echo "        - type: command"
+            echo "          command: \"python \\\"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_write_scope.py\\\"${args} || exit 2\""
+        fi
         echo "---"
         echo
         cat "${body_file}"

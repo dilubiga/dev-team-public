@@ -41,6 +41,7 @@ test-tracker-pytest:
 
 test-scripts: require-bats
 	@bats scripts/tests/
+	@python -m pytest scripts/tests/ -q
 
 # Fail fast with an install hint instead of a cryptic "command not found".
 require-bats:
@@ -53,7 +54,7 @@ require-bats:
 
 lint:
 	@shellcheck -S warning scripts/*.sh scripts/lib/*.sh lib/tracker/*.sh hooks/*.sh
-	@python -m ruff check --line-length 120 hooks/ scripts/demos/
+	@python -m ruff check --line-length 120 hooks/ scripts/
 
 # Re-run build and fail if the working tree changes (CI gate).
 check: build

@@ -124,8 +124,35 @@ Preuve : `docs/demos/phase2.md` (généré par `agent-playbook/scripts/demos/pha
 Écart signalé : l'oracle par Bash est une **liste noire de commandes d'écriture**, donc best-effort. `python -c "open('tests/golden/x','w')"` passe. La vraie barrière pour Bash sera le sandbox en phase 4 (sauf Windows natif). Les règles `deny Edit/Write` sont, elles, étanches pour les outils de fichiers.
 
 ### Phase 3 — Rôles
-- [ ] Tableau rôle → tools → model → effort → isolation
-- [ ] Le QA ne peut ni écrire ni exécuter (démontré)
+Preuve : `docs/demos/phase3.md` (`agent-playbook/scripts/demos/phase3.py` : 11/11 vérifications, 4 appels payants, **0,0567 $**). Les frontmatters générés sont verrouillés par `scripts/tests/test_agents_frontmatter.py` (YAML valide, modèle et effort explicites, outils du QA).
+- [x] Tableau rôle → tools → model → effort → isolation (ci-dessous)
+- [x] Le QA ne peut ni écrire ni exécuter (démontré) : la session `--agent qa-reviewer` expose exactement `['Glob', 'Grep', 'Read']` (événement `init`), tourne sur haiku, aucun fichier créé
+- [x] En plus : tests depuis la spec seule. `spec_to_tests.py` (sonnet, `--tools ""`, `--restricted`, dossier vide) a écrit 40 tests à partir de la spec : **40/40 verts** sur le vrai pricer, **12 rouges** sur un mutant (strike du put non actualisé)
+- [x] En plus : isolation du SWE. Un sous-agent `isolation: worktree` écrit dans `.claude/worktrees/agent-…`, son Write vers le checkout principal est refusé, et `worktree_handoff.py` rapatrie le diff (non commité). Contre-expérience : **sans `worktree.baseRef: "head"`, le worktree part de la branche par défaut d'origin et n'a pas le travail de la branche courante**. D'où ce réglage dans `settings.json.template`.
+
+| Rôle | tools | model | effort | isolation | Pourquoi |
+|---|---|---|---|---|---|
+| product-manager | Read, Edit, Write, Glob, Grep, Bash (liste blanche) | opus | high | — | Premier et dernier filtre : une spec floue ou une recette laxiste coûte un cycle complet. Le jugement prime sur le coût. |
+| software-engineer | Read, Edit, Write, Bash, Glob, Grep | opus (avant : `inherit`) | high | **worktree** | Le code est le livrable le plus cher à refaire. `inherit` rendait coût et qualité dépendants de qui lançait la session. |
+| tester | Read, Write, Edit, Bash, Glob, Grep — écriture limitée aux tests par `guard_write_scope.py` | sonnet (avant : opus) | high | — | Travail bien cadré (spec → tests → exécution → verdict). Le jugement difficile est sorti : la spec est déjà groomée par opus, la revue est faite par le qa-reviewer. `high` parce qu'un faux PASS coûte cher. |
+| **qa-reviewer** (nouveau) | Read, Grep, Glob | haiku | low | — | Lecture d'un diff ciblée sur bugs, numérique, cas limites ; pas de style. Pas cher, donc lancé à chaque cycle. Ses constats sont confirmés ou réfutés par un test du tester, donc un faux positif de haiku ne coûte qu'un test. |
+| technical-writer | Read, Edit, Write, Glob, Grep, Bash (liste blanche) | sonnet | medium | — | Rédaction à partir d'artefacts existants. |
+| oncall-engineer | Read, Edit, Write, Bash, Glob, Grep | sonnet | medium | — | Diagnostic CI/infra guidé par les logs. Seul rôle autorisé à `gh`/`az`/push (guard). |
+| refactoring-reviewer | Read, Write, Bash, Glob, Grep | opus | high | — | Analyse de tout un codebase, rare et à fort levier. |
+
+**Effort** : champ `effort:` du frontmatter (doc : `low`…`max`, « overrides the session effort level, but not the `CLAUDE_CODE_EFFORT_LEVEL` environment variable »). Formules du type « think hard » dans les prompts : **rien trouvé** (grep sur `agents/_body/` et `skills/`), donc rien à retirer.
+
+#### Pipeline modifié (`/execute`)
+1. SWE dans son worktree → `worktree_handoff.py collect` rapatrie le diff dans le checkout principal (non commité, comme avant) et range le patch dans `.claude/handoff/issue-N.patch` (gitignoré). En rework, le SWE réapplique ce patch en premier : son nouveau worktree part de HEAD.
+2. `qa-reviewer` (haiku) lit `.claude/review/issue-N.diff` ; l'orchestrateur poste son rapport.
+3. `tester` : tests depuis la spec seule (étape 0), suite complète, chaque constat BLOCKER/MAJOR confirmé ou réfuté par un test (étape 4b), verdict.
+4. PM, tech-writer et commit inchangés ; nettoyage du patch et du diff après commit.
+- `env.sh` résout `TRACKER_FILE_ROOT` vers le checkout principal (`git rev-parse --git-common-dir`), sinon un SWE en worktree déplacerait les fichiers du tracker dans sa copie (test bats `scripts/tests/test_env_sh.bats`).
+- `.worktreeinclude` (template) : `.env`, `.env.*` sauf `.example`, `.claude/settings.local.json`, `config/*.local.*`.
+
+Écarts signalés :
+- L'isolation n'est documentée que pour un sous-agent lancé par l'outil Agent, pas pour `claude --agent` (doc sub-agents/worktrees). `/execute` écrit `claude --agent …` : si l'isolation ne s'applique pas, `worktree_handoff.py` voit que le « worktree » est le checkout principal et ne fait rien. Le pipeline marche dans les deux cas, mais sans isolation dans le second.
+- Le Read d'un sous-agent isolé **n'est pas confiné** au worktree (contre-expérience : haiku a lu le fichier du checkout principal et affirmé qu'il existait). Seul Write l'est. Sans conséquence pour la sécurité, mais un SWE peut lire un état différent de celui qu'il modifie.
 
 ### Phase 4 — Sandbox et permissions
 - [ ] Aucune valeur sandbox invalide signalée
@@ -160,4 +187,6 @@ Preuve : `docs/demos/phase2.md` (généré par `agent-playbook/scripts/demos/pha
 - **Exécution sous Windows** (phase 2) : toutes les démos ont tourné sous Linux. Non vérifiés : que `python` désigne bien Python 3 sur ton poste (et pas l'alias du Microsoft Store), que Git Bash transmet `$CLAUDE_PROJECT_DIR` avec des chemins `C:\…` que Python accepte, et que `|| exit 2` est interprété si Claude Code retombe sur PowerShell (pas de Git Bash). Test à faire chez toi : `python agent-playbook/scripts/demos/phase2.py --offline`.
 - **Hooks de projet en dossier « trusted »** (phase 2) : les démos passent les hooks par `--settings`, parce que le classifieur m'a refusé de marquer un dossier comme trusted. Le chemin normal (`.claude/settings.json` d'un projet trusted) n'a pas été exécuté.
 - **Hooks de frontmatter** (`guard_bash.py --role …`) : couverts par 112 tests unitaires, pas par un run d'agent réel (même raison : trust).
-- **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $). Les 5 $ des phases 7–8 sont intacts.
+- **Bash d'un sous-agent isolé en headless** (phase 3) : dans la démo, les appels Bash du sous-agent en worktree ont été refusés alors que `Bash(git rev-parse *)` figurait dans `--allowedTools`. Pas investigué. Risque : un `/execute` lancé en headless (`claude -p`) avec un SWE isolé pourrait ne pas pouvoir lancer pytest. En interactif, ce serait une demande de permission. À tester sur ton poste avant d'automatiser.
+- **SWE réel en worktree** : démontré avec un sous-agent haiku de démo, pas avec le vrai `software-engineer` (opus) sur un ticket complet, pour ne pas dépenser hors budget.
+- **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $), démo phase 3 (0,118 $ : 0,0017 + 0,0534 + 0,0059 de mise au point, puis 0,0567 pour le log). Les 5 $ des phases 7–8 sont intacts.

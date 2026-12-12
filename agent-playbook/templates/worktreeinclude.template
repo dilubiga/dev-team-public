@@ -1,0 +1,10 @@
+# .worktreeinclude — gitignored files Claude Code copies into every worktree it
+# creates (subagent `isolation: worktree`, `claude --worktree`, desktop sessions).
+# gitignore syntax. Only files that match here AND are gitignored are copied;
+# tracked files are never duplicated. Keep secrets out unless the SWE needs them
+# to run the tests.
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+config/*.local.*

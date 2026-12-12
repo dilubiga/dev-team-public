@@ -47,7 +47,7 @@ The verbs you will use:
    - **Implementation Report** — contains files changed, approach, test results
    - If this is a rework cycle, find the previous **QA Report** to track cycle count
 
-3. Read `copilot-instructions.md`: the coding standards that all code must follow.
+3. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files): the coding standards that all code must follow.
 4. **Source the toolchain env:**
    ```bash
    source .claude/env.sh
@@ -119,7 +119,7 @@ If `## QA Standards` is absent or empty, that itself is a FAIL — post the repo
 
 ### Step 5 — Check coding standards compliance
 
-Read the changed files and verify they follow `copilot-instructions.md`:
+Read the changed files and verify they follow `.claude/rules/`:
 - Type hints on all function signatures and return types
 - Docstrings on all public functions (Google style)
 - Frozen dataclasses where applicable
@@ -242,7 +242,7 @@ QA of Issue #{CURRENT} — [current task title]
 
 This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`).
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `copilot-instructions.md` take precedence wherever they conflict.
+**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
 | When | Skill to read |
 |---|---|

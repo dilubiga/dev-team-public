@@ -376,7 +376,7 @@ wrap pipelines (only work-item state). Use the host platform's CLI directly.
 **File mode (`tracker: file`):** the tracker says nothing about where CI runs. Use whatever
 the repo actually has — a `.github/workflows/` dir means the GitHub Actions commands below
 apply; otherwise reproduce the failure locally (`make`, `pre-commit run --all-files`, the
-test command in `CLAUDE.md` → Entry Points) and treat that as the CI signal.
+test command in `CLAUDE.md` → Commands) and treat that as the CI signal.
 
 **GitHub Actions (`tracker: github-issues`):**
 
@@ -559,7 +559,7 @@ Engineer: oncall-engineer agent
 
 This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`). Source `.claude/env.sh` at the start of any incident response so the variable resolves.
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `copilot-instructions.md` take precedence wherever they conflict.
+**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
 | When | Skill to read |
 |---|---|

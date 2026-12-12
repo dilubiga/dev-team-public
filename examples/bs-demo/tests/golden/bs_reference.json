@@ -1,0 +1,140 @@
+{
+  "generator": "tools/make_golden.py (mpmath, 50 digits)",
+  "cases": [
+    {
+      "id": "hull_15_6_call",
+      "inputs": {
+        "spot": 42.0,
+        "strike": 40.0,
+        "rate": 0.1,
+        "vol": 0.2,
+        "maturity": 0.5,
+        "dividend": 0.0,
+        "kind": "call"
+      },
+      "price": "4.7594223928715332196",
+      "delta": "0.77913129094266894042",
+      "vega": "8.8134150596028513379"
+    },
+    {
+      "id": "hull_15_6_put",
+      "inputs": {
+        "spot": 42.0,
+        "strike": 40.0,
+        "rate": 0.1,
+        "vol": 0.2,
+        "maturity": 0.5,
+        "dividend": 0.0,
+        "kind": "put"
+      },
+      "price": "0.80859937290009358326",
+      "delta": "-0.22086870905733105958",
+      "vega": "8.8134150596028513379"
+    },
+    {
+      "id": "atm_1y_call",
+      "inputs": {
+        "spot": 100.0,
+        "strike": 100.0,
+        "rate": 0.05,
+        "vol": 0.2,
+        "maturity": 1.0,
+        "dividend": 0.0,
+        "kind": "call"
+      },
+      "price": "10.450583572185566782",
+      "delta": "0.63683065117561907122",
+      "vega": "37.524034691693787837"
+    },
+    {
+      "id": "atm_1y_put",
+      "inputs": {
+        "spot": 100.0,
+        "strike": 100.0,
+        "rate": 0.05,
+        "vol": 0.2,
+        "maturity": 1.0,
+        "dividend": 0.0,
+        "kind": "put"
+      },
+      "price": "5.5735260222569676908",
+      "delta": "-0.36316934882438092878",
+      "vega": "37.524034691693787837"
+    },
+    {
+      "id": "deep_itm_call",
+      "inputs": {
+        "spot": 150.0,
+        "strike": 100.0,
+        "rate": 0.03,
+        "vol": 0.25,
+        "maturity": 2.0,
+        "dividend": 0.0,
+        "kind": "call"
+      },
+      "price": "57.650508617117298353",
+      "delta": "0.93232207935593130063",
+      "vega": "27.751273461746481741"
+    },
+    {
+      "id": "deep_otm_put",
+      "inputs": {
+        "spot": 150.0,
+        "strike": 100.0,
+        "rate": 0.03,
+        "vol": 0.25,
+        "maturity": 2.0,
+        "dividend": 0.0,
+        "kind": "put"
+      },
+      "price": "1.8269619755421693064",
+      "delta": "-0.067677920644068699373",
+      "vega": "27.751273461746481741"
+    },
+    {
+      "id": "short_expiry_call",
+      "inputs": {
+        "spot": 100.0,
+        "strike": 102.0,
+        "rate": 0.01,
+        "vol": 0.3,
+        "maturity": 0.02,
+        "dividend": 0.0,
+        "kind": "call"
+      },
+      "price": "0.89861981634503367343",
+      "delta": "0.32966979128318018354",
+      "vega": "5.1194998173362346266"
+    },
+    {
+      "id": "high_vol_put",
+      "inputs": {
+        "spot": 80.0,
+        "strike": 100.0,
+        "rate": 0.02,
+        "vol": 0.9,
+        "maturity": 1.5,
+        "dividend": 0.0,
+        "kind": "put"
+      },
+      "price": "46.075317428737405718",
+      "delta": "-0.35349123235684362615",
+      "vega": "36.421738696427122002"
+    },
+    {
+      "id": "dividend_call",
+      "inputs": {
+        "spot": 100.0,
+        "strike": 95.0,
+        "rate": 0.04,
+        "vol": 0.18,
+        "maturity": 0.75,
+        "dividend": 0.03,
+        "kind": "call"
+      },
+      "price": "9.10617120952698198",
+      "delta": "0.66045323506251303046",
+      "vega": "30.457490386938266948"
+    }
+  ]
+}

@@ -192,7 +192,21 @@ for skill_md in "${PLAYBOOK_ROOT}/skills"/*/SKILL.md; do
     copy_if_absent "${skill_md}" "${TARGET_DIR}/.claude/commands/${skill_name}.md"
 done
 
-# Copy copilot-instructions.md
+# Coding standards. rules/*.md is the source: Claude Code reads .claude/rules/
+# (path-scoped via frontmatter `paths:`); Copilot reads the generated
+# .github/copilot-instructions.md and .github/instructions/*.instructions.md.
+mkdir_if_absent "${TARGET_DIR}/.claude/rules"
+for rule in "${PLAYBOOK_ROOT}/rules"/*.md; do
+    copy_if_absent "${rule}" "${TARGET_DIR}/.claude/rules/$(basename "${rule}")"
+done
+mkdir_if_absent "${TARGET_DIR}/.github/instructions"
+for instr in "${PLAYBOOK_ROOT}/copilot/instructions"/*.instructions.md; do
+    copy_if_absent "${instr}" "${TARGET_DIR}/.github/instructions/$(basename "${instr}")"
+done
+copy_if_absent \
+    "${PLAYBOOK_ROOT}/copilot-instructions.md" \
+    "${TARGET_DIR}/.github/copilot-instructions.md"
+# Kept for agents and docs that still cite .claude/copilot-instructions.md.
 copy_if_absent \
     "${PLAYBOOK_ROOT}/copilot-instructions.md" \
     "${TARGET_DIR}/.claude/copilot-instructions.md"

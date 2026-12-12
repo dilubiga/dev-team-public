@@ -178,9 +178,9 @@ Get-ChildItem -Recurse /path/to/your-project | Select-Object FullName
 Open `/path/to/your-project/CLAUDE.md` and fill in:
 - Project name and overview
 - Tech stack
-- Skills Path (must match `SUPERPOWERS_SKILLS_DIR` in `.claude/project.env`)
+- Commands (defaults are pre-filled)
 - Architecture notes
-- Domain-specific rules
+- Non-obvious conventions
 - Leave `tracker:` and `agent_variant:` at their `file` defaults
 
 #### 3. Create your first task
@@ -353,10 +353,12 @@ The reviewer produces a report under `tracker/refactor-review-<date>.md` and (if
 
 ## Coding Standards
 
-All agents follow the standards in `copilot-instructions.md` (copied to each project by `init-project.sh`).
-The canonical source is in this playbook:
+All agents follow the standards in `rules/*.md`, deployed to each project's `.claude/rules/` by `init-project.sh`.
+Claude Code loads `general.md` every session and `python.md` / `tests.md` only when a matching file is touched (frontmatter `paths:`).
+`make build` generates the same text for Copilot: `copilot-instructions.md` (global) and `copilot/instructions/*.instructions.md` (path-scoped `applyTo`).
+The canonical source is:
 ```
-agent-playbook/copilot-instructions.md
+agent-playbook/rules/
 ```
 
 Key standards:

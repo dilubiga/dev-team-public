@@ -81,9 +81,24 @@ Capturés via `--settings`, anonymisés, gardés comme fixtures de test dans `ag
 - [x] `docs/best-practices-rollout.md` existe ; chaque section est remplie ou marquée « rien trouvé »
 
 ### Phase 1 — CLAUDE.md court + rules
-- [ ] CLAUDE.md (template et démo) < 150 lignes
-- [ ] Mapping ancien → nouveau, aucune consigne perdue
-- [ ] `/doctor` (prompt-audit) propre
+- [x] CLAUDE.md < 150 lignes : template **67**, projet généré avec les QA standards quant-finance **113**, démo `examples/bs-demo/CLAUDE.md` **116** (avant : 92 + ~53 injectées ≈ 145)
+- [x] Mapping ancien → nouveau, aucune consigne perdue (voir ci-dessous ; vérification mécanique : 82/87 lignes reprises mot pour mot, les 5 autres sont des titres)
+- [ ] `/doctor prompt-audit` propre : **pas encore**. 9 constats ; 3 corrigés (chemin de PROCESS.md, exemple de test contraire à la règle des floats, « without exception ») ; 3 renvoient à des fichiers créés en phases 2, 3 et 6 (`oracles.txt`, `qa-reviewer`, `/verify`) ; 3 signalements laissés tels quels (SOLID, Polars dans un projet stdlib, « stop immediately » : ce sont tes standards). Nouvel audit sur un projet neuf en phase 9.
+
+#### Mapping ancien → nouveau
+
+| Ancien emplacement | Nouveau |
+|---|---|
+| `copilot-instructions.md` — Design (SOLID), Language & Stack, Style & Quality, Linting & Formatting, Performance | `rules/python.md` (`paths: **/*.py, **/pyproject.toml`) |
+| `copilot-instructions.md` — Testing Standards, Test Template | `rules/tests.md` (`paths: tests/**, **/test_*.py, …`) + nouvelle règle « oracles en lecture seule » |
+| `copilot-instructions.md` — Toolchain env.sh, Asking for Clarification | `rules/general.md` (sans `paths`, chargée à chaque session) + nouvelle règle « tracker » |
+| `copilot-instructions.md` lui-même | **Généré** par `make build` depuis `rules/` (plus les `copilot/instructions/*.instructions.md` avec `applyTo`). Toujours déployé, une seule source. |
+| Template : `## Coding Standards` (pointeur) | `## Team` → `.claude/rules/` |
+| Template : `## Skills Path` (commentaire d'installation superpowers) | `PORTING.md` §3a |
+| Template : `## Entry Points` | `## Commands` (pré-rempli avec `${PYTEST}`, `${RUFF}`, `/verify`, `/execute`) |
+| Template : `## Domain-Specific Rules` + `## Dependencies Between Tasks` | `## Non-obvious Conventions` |
+| Template : commentaires de `batch_size`, `tracker`, GitHub Project, Azure, `agent_variant` | `PORTING.md` §3a, mot pour mot. **Les clés restent dans CLAUDE.md** : `env.sh`, `init-project.sh`, `wire-github-project.sh` et les agents les lisent (écart volontaire au plan : les déplacer cassait 5 consommateurs) |
+| — | `# Compact instructions` (nouveau) |
 
 ### Phase 2 — Hooks déterministes
 - [ ] (a) Tentative d'éditer un golden bloquée

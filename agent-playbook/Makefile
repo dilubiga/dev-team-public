@@ -7,12 +7,16 @@
 #   check   — re-run `build` and fail if working tree changes (CI gate).
 #   clean   — remove generated chatmodes (agents/ are committed).
 
-.PHONY: build test test-hooks test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean require-bats lint
+.PHONY: build test test-demo test-hooks test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean require-bats lint
 
 build:
 	@bash scripts/build-prompts.sh
 
-test: test-tracker test-scripts test-hooks
+test: test-tracker test-scripts test-hooks test-demo
+
+# The example project the team is demonstrated on (examples/bs-demo).
+test-demo:
+	@cd ../examples/bs-demo && python -m pytest -q
 
 test-hooks:
 	@python -m pytest hooks/tests/ -q
@@ -47,9 +51,9 @@ lint:
 
 # Re-run build and fail if the working tree changes (CI gate).
 check: build
-	@if ! git diff --quiet -- agents/ chatmodes/; then \
+	@if ! git diff --quiet -- agents/ chatmodes/ copilot/ copilot-instructions.md; then \
 		echo "ERROR: 'make build' changed tracked files. Re-run it locally and commit."; \
-		git --no-pager diff -- agents/ chatmodes/; \
+		git --no-pager diff -- agents/ chatmodes/ copilot/ copilot-instructions.md; \
 		exit 1; \
 	fi
 

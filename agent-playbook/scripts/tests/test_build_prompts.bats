@@ -68,3 +68,21 @@ teardown() { rm -rf "${TMPDIR}"; }
     sha1_b=$(sha1sum "${AGENTS_OUT}/sample.md" "${CHATMODES_OUT}/sample.chatmode.md")
     [ "${sha1_a}" = "${sha1_b}" ]
 }
+
+@test "build-prompts: turns rules/ into Copilot instructions (applyTo from paths)" {
+    RULES_DIR="${TMPDIR}/rules"; COPILOT_OUT="${TMPDIR}/copilot-out"
+    mkdir -p "${RULES_DIR}"
+    printf -- '---\npaths:\n  - "**/*.py"\n  - "tests/**"\n---\n\n# Py rule\n\n- be typed\n' > "${RULES_DIR}/py.md"
+    printf -- '# Always rule\n\n- ask when unsure\n' > "${RULES_DIR}/always.md"
+
+    run bash "${SCRIPT}" --body-dir "${BODY_DIR}" --skills-dir "${SKILLS_DIR}" \
+        --agents-out "${AGENTS_OUT}" --chatmodes-out "${CHATMODES_OUT}" \
+        --rules-dir "${RULES_DIR}" --copilot-out "${COPILOT_OUT}"
+    [ "$status" -eq 0 ]
+
+    grep -qx "applyTo: '\*\*/\*.py,tests/\*\*'" "${COPILOT_OUT}/copilot/instructions/py.instructions.md"
+    grep -qx "applyTo: '\*\*'" "${COPILOT_OUT}/copilot/instructions/always.instructions.md"
+    ! grep -q '^paths:' "${COPILOT_OUT}/copilot/instructions/py.instructions.md"
+    grep -q '^- be typed$' "${COPILOT_OUT}/copilot-instructions.md"
+    grep -q '^- ask when unsure$' "${COPILOT_OUT}/copilot-instructions.md"
+}

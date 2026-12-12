@@ -22,7 +22,7 @@ Before starting, verify:
    - `agent_variant:` is set (`file`, `github`, or `azure`) and matches `tracker:`
    - `batch_size` is set (default: 2)
    - `## QA Standards` section is present
-   - `## Skills Path` points to a real superpowers skills directory
+   - the superpowers skills directory resolves (`env.sh` exports `SUPERPOWERS_SKILLS_DIR`)
 
 2. **Read `_docs/PROCESS.md`** (or `.claude/PROCESS.md`) — this governs your behavior. If it conflicts with anything in this skill, `PROCESS.md` wins.
 

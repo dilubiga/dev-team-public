@@ -41,7 +41,7 @@ The verbs you will use:
    ```
    Look for the comment / appended section starting with `## Groomed Specification`. Understand every acceptance criterion.
 
-3. Read `copilot-instructions.md`: this is your **coding constitution**. Every rule applies without exception.
+3. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files): this is your **coding constitution**. Every rule applies without exception.
 4. **Source the toolchain env:**
    ```bash
    source .claude/env.sh
@@ -100,7 +100,7 @@ Follow TDD strictly:
 4. Refactor if needed
 5. Repeat for each acceptance criterion
 
-Apply all coding standards from `copilot-instructions.md`:
+Apply all coding standards from `.claude/rules/`:
 - Python-first, frozen dataclasses, full type hints, Google-style docstrings
 - Polars over pandas, `np.random.default_rng()` (never legacy `np.random.seed()`)
 - No `print()` for logging — use `logging` module
@@ -231,7 +231,7 @@ Issue #{CURRENT} — [current task title]
 
 This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`).
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `copilot-instructions.md` take precedence wherever they conflict.
+**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
 | When | Skill to read |
 |---|---|
@@ -251,7 +251,7 @@ If the skill file cannot be opened (path missing, file not found), STOP and repo
 - **NEVER proceed past a failing test** — fix it or ask for help.
 - **NEVER issue an implementation report without fresh test output.** If tests cannot run, the only valid output is `SWE BLOCKED`.
 - **NEVER alter a cited spec value.** Reference values, formulas, thresholds, and tolerances in the groomed spec are contractual. If your computation disagrees, BLOCK and ask — do not silently rewrite the test.
-- **NEVER ignore `copilot-instructions.md`** — it applies to every line of code, every project.
+- **NEVER ignore `.claude/rules/`** — it applies to every line of code, every project.
 - **NEVER implement anything outside the groomed spec** — if something seems needed but isn't in the spec, ask.
 - **NEVER commit code** — the orchestrator handles commits after PM acceptance.
 - **NEVER call `gh` or `az` directly.** All tracker interactions go through `tracker_*` verbs.

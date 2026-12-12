@@ -1,6 +1,6 @@
 ---
 name: execute
-description: Runs the full PM→SWE→QA→PM→TechWriter pipeline against any tracker backend (file, github-issues, azure-boards). Invoke with /execute from any project configured via CLAUDE.md.
+description: Runs the full PM→SWE→QA review→Tester→PM→TechWriter pipeline against any tracker backend (file, github-issues, azure-boards). Invoke with /execute from any project configured via CLAUDE.md.
 ---
 
 # Execute Pipeline (file / GitHub / Azure)
@@ -29,7 +29,7 @@ Before starting, verify:
 3. **Verify agent files exist:**
    ```bash
    ls .claude/agents/
-   # Expected: product-manager.md, software-engineer.md, tester.md,
+   # Expected: product-manager.md, software-engineer.md, tester.md, qa-reviewer.md,
    #           oncall-engineer.md, technical-writer.md, refactoring-reviewer.md
    ```
 
@@ -130,11 +130,12 @@ Process issues sequentially within a batch (not in parallel).
 Route back to SWE:
 
 ```bash
+PATCH="$(${PY} .claude/scripts/worktree_handoff.py path --issue {NUMBER})"
 claude --agent .claude/agents/software-engineer.md \
-  "Fix rework on issue #{NUMBER}. Read the latest QA Report or PM Rejection comment for specific failures."
+  "Fix rework on issue #{NUMBER}. Read the latest QA Report or PM Rejection comment for specific failures. Handoff patch: ${PATCH:-none}"
 ```
 
-After SWE completes, the issue should have transitioned to `ready-for-qa`. Proceed to QA (step 2c).
+The rework SWE starts from HEAD in a fresh worktree; the handoff patch carries its previous attempt. After SWE completes, run the **SWE worktree handoff** below; the issue should have transitioned to `ready-for-qa`. Proceed to QA (step 2d).
 
 #### 2b — PM Grooming (if issue has `needs-grooming`)
 
@@ -170,10 +171,35 @@ claude --agent .claude/agents/software-engineer.md \
 ```
 
 After SWE runs:
+- Run the **SWE worktree handoff** below.
 - If the issue now has `ready-for-qa` and an Implementation Report comment exists → proceed to QA.
 - If SWE output contains `BLOCKED:` → skip issue, log it.
 
+#### SWE worktree handoff (after every SWE run, 2a and 2c)
+
+The software-engineer runs with `isolation: worktree`: its changes are in a temporary worktree, not in this checkout. Read the `Worktree:` line of its latest Implementation Report and bring the changes back (they stay uncommitted, as before):
+
+```bash
+${PY} .claude/scripts/worktree_handoff.py collect --issue {NUMBER} --worktree "<Worktree: path>"
+```
+
+- It prints a JSON summary (files, patch path) and removes the worktree. If the path is this checkout (isolation did not apply, e.g. the agent was launched with `claude --agent`), it does nothing.
+- Exit 3 (`baseRef`): the worktree did not start from this checkout's HEAD. `worktree.baseRef` must be `"head"` in `.claude/settings.json`. Stop and tell the human; do not copy files by hand.
+- Any other non-zero exit: stop and show the error to the human.
+
 #### 2d — QA Verification (if issue has `ready-for-qa`)
+
+First the read-only review (haiku, cheap). The reviewer cannot run commands, so give it the diff as a file and the spec in the prompt, then post its answer yourself:
+
+```bash
+mkdir -p .claude/review && printf '*\n' > .claude/review/.gitignore
+git add -N . && git diff HEAD > .claude/review/issue-{NUMBER}.diff
+claude --agent .claude/agents/qa-reviewer.md \
+  "Review issue #{NUMBER}. Diff: .claude/review/issue-{NUMBER}.diff. Changed files and spec: <paste the Groomed Specification and the Files Changed table>"
+tracker_comment_issue --id {NUMBER} --body "<the reviewer's final message, verbatim>"
+```
+
+(`git add -N` only marks new files so the diff shows them; nothing is staged.) Then the tester, who writes tests from the spec alone, settles each review finding with a test, and gives the verdict:
 
 ```bash
 claude --agent .claude/agents/tester.md \
@@ -242,9 +268,11 @@ git add _docs/<doc file listed in Documentation Report comment>
 git commit -m "[ISSUE-{NUMBER}] brief description"
 ```
 
-Then close the issue:
+Then drop the issue's handoff patch and review diff, and close the issue:
 
 ```bash
+${PY} .claude/scripts/worktree_handoff.py clean --issue {NUMBER}
+rm -f .claude/review/issue-{NUMBER}.diff
 tracker_close_issue --id {NUMBER} --comment "Implemented, documented, and committed."
 ```
 

@@ -143,7 +143,10 @@ Implementer: software-engineer agent
 [Any judgment calls made during implementation, with rationale. \"None\" if spec was fully clear.]
 
 ### Known Limitations
-[Anything the implementation does NOT handle, with justification. \"None\" if fully complete.]"
+[Anything the implementation does NOT handle, with justification. \"None\" if fully complete.]
+
+### Workspace
+Worktree: $(git rev-parse --show-toplevel)"
 ```
 
 ### Step 8 — Transition to QA
@@ -171,8 +174,17 @@ Output: `SWE COMPLETE: Issue #{NUMBER} — implementation report posted. Ready f
 
 ---
 
+## Your workspace: a git worktree
+
+You run with `isolation: worktree`: a temporary copy of the repository at the current commit, so your edits never collide with the main checkout. Do not commit (the orchestrator commits after PM acceptance) and do not switch branches. The tracker still works on the main checkout (`env.sh` resolves it), so `tracker_*` calls behave as usual. The `Worktree:` line of your Implementation Report tells the orchestrator where to collect your changes.
+
 ## Rework After QA Failure or PM Rejection
 
+0. Your new worktree starts from the last commit and does **not** contain your previous attempt. If the orchestrator's prompt gives a handoff patch path, apply it before anything else, then check it applied:
+   ```bash
+   git apply "<patch path from the prompt>" && git status --short
+   ```
+   If it does not apply, stop and block the issue (`SWE BLOCKED: handoff patch does not apply`).
 1. Read all comments on the issue:
    ```bash
    tracker_view_issue_comments --id {NUMBER}

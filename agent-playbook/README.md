@@ -38,7 +38,8 @@ The playbook is **project-agnostic**: copy it to any project, fill in one `CLAUD
 |---|---|---|
 | **Product Manager** | `agents/product-manager.md` | Grooms raw tasks into precise specs; accepts or rejects completed work |
 | **Software Engineer** | `agents/software-engineer.md` | Implements code and writes tests from groomed specs |
-| **Tester (QA)** | `agents/tester.md` | Independently verifies implementation against spec and domain standards |
+| **Tester (QA)** | `agents/tester.md` | Writes acceptance tests from the spec alone (`spec_to_tests.py`), runs the suite, gives the PASS/FAIL verdict. Writes test files only |
+| **QA Reviewer** | `agents/qa-reviewer.md` | Read-only review of the diff (bugs, numerics, edge cases, missing tests; no style). Read/Grep/Glob on haiku |
 | **Technical Writer** | `agents/technical-writer.md` | Produces theory and reference documentation in `_docs/theory/` after PM acceptance |
 | **On-Call Engineer** | `agents/oncall-engineer.md` | Fixes CI/CD, infrastructure, and tooling failures; initialises new GitHub repos |
 | **Refactoring Reviewer** | `agents/refactoring-reviewer.md` | Reviews existing code and produces a prioritized refactoring roadmap |
@@ -462,7 +463,8 @@ agent-playbook/
 ├── agents/
 │   ├── product-manager.md             ← PM agent (grooming + acceptance)
 │   ├── software-engineer.md           ← SWE agent (implementation + tests)
-│   ├── tester.md                      ← QA agent (independent verification)
+│   ├── tester.md                      ← QA agent (spec-derived tests + verdict)
+│   ├── qa-reviewer.md                 ← read-only diff reviewer (haiku)
 │   ├── technical-writer.md            ← Tech-writer agent (theory docs in _docs/theory/)
 │   ├── oncall-engineer.md             ← On-Call agent (CI/CD + infra)
 │   └── refactoring-reviewer.md        ← Refactor agent (review + roadmap)
@@ -513,6 +515,7 @@ The **per-project** `.claude/` layout that Claude Code actually reads:
     │   ├── product-manager.md
     │   ├── software-engineer.md
     │   ├── tester.md
+    │   ├── qa-reviewer.md
     │   ├── technical-writer.md
     │   ├── oncall-engineer.md
     │   └── refactoring-reviewer.md

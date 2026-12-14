@@ -241,9 +241,10 @@ done
 # Python helpers used by the agents and /execute:
 #   worktree_handoff.py  brings the SWE's worktree diff back into the main checkout
 #   spec_to_tests.py     tester: acceptance tests from the spec alone (sandboxed claude -p)
+#   ioc_scan.py          supply-chain worm indicators and persistence vectors (python .claude/scripts/ioc_scan.py)
 SCRIPTS_DST="${TARGET_DIR}/.claude/scripts"
 mkdir_if_absent "${SCRIPTS_DST}"
-for script_file in worktree_handoff.py spec_to_tests.py; do
+for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/scripts/${script_file}" "${SCRIPTS_DST}/${script_file}"
 done
 
@@ -251,6 +252,11 @@ done
 copy_if_absent \
     "${PLAYBOOK_ROOT}/templates/worktreeinclude.template" \
     "${TARGET_DIR}/.worktreeinclude"
+
+# npm projects: install scripts off, exact versions (see templates/npmrc.template).
+if [[ -f "${TARGET_DIR}/package.json" ]]; then
+    copy_if_absent "${PLAYBOOK_ROOT}/templates/npmrc.template" "${TARGET_DIR}/.npmrc"
+fi
 
 # Oracles: files no agent may change (golden values, reference datasets).
 # Enforced by guard_oracle.py (Bash) and by deny Edit/Write rules in settings.json.

@@ -45,7 +45,7 @@ Before the team can run, the host machine must have:
 - [ ] **`pytest`, `ruff`, `black`, `isort` installed** in that interpreter (verifiable via `source .claude/env.sh && check_toolchain`)
 - [ ] **Superpowers skills present** at the path declared by `${SUPERPOWERS_SKILLS_DIR}` in `project.env` — each subdirectory should contain a `SKILL.md`
 - [ ] **`jq` installed** — used by every `gh project item-list … | jq …` pipeline and by the Azure backend's WIQL parsing
-- [ ] **`bats-core` installed** _(only if you want to run the tracker test suite — `make test-tracker`)_: `npm install -g bats`
+- [ ] **`bats-core` installed** _(only if you want to run the tracker test suite — `make test-tracker`)_: `sudo apt-get install bats` / `brew install bats-core`, or `npm install -g --ignore-scripts bats@1.11.1` (pinned, no install scripts)
 
 Then, depending on the `tracker:` mode set in `CLAUDE.md`:
 

@@ -35,6 +35,10 @@ Use these functions, never the bare binary name:
 
 Issue / task state goes through the `tracker_*` verbs (loaded by `.claude/env.sh`), never through `gh` or `az` directly. The same verbs work in file, GitHub and Azure modes.
 
+## MCP servers
+
+Prefer the `tracker_*` verbs and local CLIs to an MCP server. In headless runs, always pass `--strict-mcp-config`: `claude -p` starts the servers of a project's `.mcp.json` without asking.
+
 ## Asking for Clarification
 
 When a spec, task, or requirement is ambiguous:

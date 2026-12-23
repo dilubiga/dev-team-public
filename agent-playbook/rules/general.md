@@ -14,10 +14,11 @@ Use these functions, never the bare binary name:
 | `run_pytest` | Running tests: `run_pytest --tb=short -v` |
 | `run_ruff` | Lint checks and autofix: `run_ruff check .` |
 | `run_black` / `run_isort` | Formatting, import sorting: `run_black --check .` |
+| `run_mypy` | Type checks, when the project configures mypy |
 | `run_py` | Any direct Python invocation |
 | `check_toolchain` | Non-zero if pytest, ruff, black or isort is missing |
 
-(`${PY}`, `${PYTEST}`, `${RUFF}`, `${BLACK}`, `${ISORT}` and `${PIP}` still exist for shell scripts.)
+(`${PY}`, `${PYTEST}`, `${RUFF}`, `${BLACK}`, `${ISORT}`, `${MYPY}` and `${PIP}` still exist for shell scripts.)
 
 `/execute` runs `team_preflight` first and stops the pipeline if anything is missing, so an agent spawned by `/execute` can trust that the toolchain works.
 

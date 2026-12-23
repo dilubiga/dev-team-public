@@ -166,7 +166,7 @@ echo -e "${BLUE}── Step 1: Agent files (.claude/)${NC}"
 
 mkdir_if_absent "${TARGET_DIR}/.claude"
 mkdir_if_absent "${TARGET_DIR}/.claude/agents"
-mkdir_if_absent "${TARGET_DIR}/.claude/commands"
+mkdir_if_absent "${TARGET_DIR}/.claude/skills"
 mkdir_if_absent "${TARGET_DIR}/.claude/templates"
 mkdir_if_absent "${TARGET_DIR}/.claude/templates/qa-standards"
 
@@ -181,7 +181,8 @@ for agent in product-manager software-engineer tester qa-reviewer oncall-enginee
     copy_if_absent "${src}" "${dst}"
 done
 
-# Deploy every slash command in skills/<name>/SKILL.md to .claude/commands/<name>.md.
+# Deploy every skill in skills/<name>/ to .claude/skills/<name>/SKILL.md (gives /<name>).
+# Older projects have .claude/commands/<name>.md: it is left alone, and the skill wins.
 # Adding a new skill is a one-step operation: drop a SKILL.md under skills/<name>/
 # and re-run init-project.sh — no edits to this script needed.
 # Directories starting with "_" are private (e.g. _template/) and are skipped.
@@ -189,7 +190,8 @@ for skill_md in "${PLAYBOOK_ROOT}/skills"/*/SKILL.md; do
     [[ -f "${skill_md}" ]] || continue
     skill_name="$(basename "$(dirname "${skill_md}")")"
     [[ "${skill_name}" == _* ]] && continue
-    copy_if_absent "${skill_md}" "${TARGET_DIR}/.claude/commands/${skill_name}.md"
+    mkdir_if_absent "${TARGET_DIR}/.claude/skills/${skill_name}"
+    copy_if_absent "${skill_md}" "${TARGET_DIR}/.claude/skills/${skill_name}/SKILL.md"
 done
 
 # Coding standards. rules/*.md is the source: Claude Code reads .claude/rules/
@@ -242,10 +244,11 @@ done
 # Python helpers used by the agents and /execute:
 #   worktree_handoff.py  brings the SWE's worktree diff back into the main checkout
 #   spec_to_tests.py     tester: acceptance tests from the spec alone (sandboxed claude -p)
+#   verify.py            ruff, mypy, pytest, oracle integrity: one OK/KO verdict (/verify)
 #   ioc_scan.py          supply-chain worm indicators and persistence vectors (python .claude/scripts/ioc_scan.py)
 SCRIPTS_DST="${TARGET_DIR}/.claude/scripts"
 mkdir_if_absent "${SCRIPTS_DST}"
-for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py; do
+for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py verify.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/scripts/${script_file}" "${SCRIPTS_DST}/${script_file}"
 done
 

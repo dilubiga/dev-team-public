@@ -167,14 +167,13 @@ run_py .claude/scripts/worktree_handoff.py collect --issue {NUMBER} --worktree "
 First the read-only review (haiku, cheap). The reviewer cannot run commands, so give it the diff as a file and the spec in the prompt, then post its answer yourself:
 
 ```bash
-mkdir -p .claude/review && printf '*\n' > .claude/review/.gitignore
-git add -N . && git diff HEAD > .claude/review/issue-{NUMBER}.diff
+run_py .claude/scripts/worktree_handoff.py review --issue {NUMBER}
 claude --agent .claude/agents/qa-reviewer.md \
   "Review issue #{NUMBER}. Diff: .claude/review/issue-{NUMBER}.diff. Changed files and spec: <paste the Groomed Specification and the Files Changed table>"
 tracker_comment_issue --id {NUMBER} --body "<the reviewer's final message, verbatim>"
 ```
 
-(`git add -N` only marks new files so the diff shows them; nothing is staged.) Then the tester, who writes tests from the spec alone, settles each review finding with a test, and gives the verdict:
+(`review` writes the diff, new files included; nothing is staged.) Then the tester, who writes tests from the spec alone, settles each review finding with a test, and gives the verdict:
 
 ```bash
 claude --agent .claude/agents/tester.md \
@@ -223,6 +222,14 @@ After the tech-writer runs:
 
 #### 2g — Commit (after DOCS DONE)
 
+**First, the deterministic check:**
+
+```bash
+run_py .claude/scripts/verify.py
+```
+
+If the verdict is `KO`, do not offer the commit. A `ruff`, `mypy` or `pytest` reason goes back to rework (step 2a) with the reasons quoted. A `golden` reason stops the pipeline: print `EXECUTE BLOCKED: oracle changed`, list the files, and leave the decision to the human. Repeat any `skipped` entry above the diff.
+
 **Before committing, display the diff for human review:**
 ```bash
 git diff --stat HEAD
@@ -247,7 +254,6 @@ Then drop the issue's handoff patch and review diff, and close the issue:
 
 ```bash
 run_py .claude/scripts/worktree_handoff.py clean --issue {NUMBER}
-rm -f .claude/review/issue-{NUMBER}.diff
 tracker_close_issue --id {NUMBER} --comment "Implemented, documented, and committed."
 ```
 

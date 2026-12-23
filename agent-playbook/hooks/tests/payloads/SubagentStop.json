@@ -1,0 +1,22 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "/home/dev/.claude/projects/-home-dev-project/00000000-0000-0000-0000-000000000000.jsonl",
+  "cwd": "/home/dev/project",
+  "prompt_id": "redacted",
+  "permission_mode": "default",
+  "agent_id": "redacted",
+  "agent_type": "general-purpose",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-opus-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "/home/dev/.claude/projects/-home-dev-project/00000000-0000-0000-0000-000000000000/subagents/agent-aaffd02325a4f5664.jsonl",
+  "last_assistant_message": "done",
+  "background_tasks": [],
+  "session_crons": []
+}

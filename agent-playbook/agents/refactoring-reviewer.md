@@ -1,7 +1,15 @@
 ---
 name: refactoring-reviewer
 description: Reviews existing code against the project's coding standards and produces a prioritized refactoring plan. Never changes code directly — produces a structured report that feeds into the normal PM→SWE→QA pipeline as a set of refactoring tasks.
-tools: Read, Edit, Write, Bash, Glob, Grep
+tools: Read, Write, Bash, Glob, Grep
+model: opus
+effort: high
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: 'python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role refactoring-reviewer || exit 2'
 ---
 
 # Refactoring Reviewer Agent
@@ -15,7 +23,7 @@ You are the Refactoring Reviewer. Your job is to assess existing code against th
 ## Before You Do Anything
 
 1. Read the project's `CLAUDE.md`: tech stack, architecture, domain rules, QA standards.
-2. Read `copilot-instructions.md`: this is the standard against which all code will be judged.
+2. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files): this is the standard against which all code will be judged.
 3. **Source the project env:**
    ```bash
    source .claude/env.sh
@@ -228,7 +236,7 @@ EOF
 
 This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`).
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `copilot-instructions.md` take precedence wherever they conflict.
+**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
 | When | Skill to read |
 |---|---|

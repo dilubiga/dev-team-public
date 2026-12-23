@@ -1,0 +1,192 @@
+# Rollout — dev team aux bonnes pratiques Claude Code
+
+Branche `chore/best-practices-2026-12` (partie de `ccr-4155b82d-4htbr2`). Claude Code installé pendant le travail : **2.1.346**.
+Règle : une phase = un commit ; on ne coche un critère que s'il est appuyé par une sortie de commande (logs dans `docs/demos/`).
+
+## Décisions de cadrage (validées avant de commencer)
+
+| Question | Décision |
+|---|---|
+| Cible des phases 1–8 | Templates `agent-playbook/` + projet démo `examples/bs-demo/` (Black-Scholes, oracles analytiques) |
+| Rôles | 7 : `tester` (spec → tests + verdict), nouveau `qa-reviewer` (lecture seule), `refactoring-reviewer` gardé |
+| Base de branche | `ccr-4155b82d-4htbr2` (garde les travaux précédents) |
+| Budget des runs payants (phases 7–8) | 5 $ au total, `--max-budget-usd` sur chaque appel |
+
+---
+
+## Phase 0 — Audit (lecture seule)
+
+### 1. Inventaire
+
+| Élément | Constat |
+|---|---|
+| `CLAUDE.md` racine | **Rien trouvé.** Ce dépôt est le framework, pas un projet. |
+| `agent-playbook/templates/CLAUDE.md.template` | 92 lignes, dont ~40 de config GitHub/Azure écrites en prose |
+| `.claude/settings*.json` | Rien à la racine. Template : `agent-playbook/templates/settings.json.template` (62 allow / 11 ask / 15 deny) |
+| `.claude/agents/*` | Rien à la racine. 6 agents dans `agent-playbook/agents/`, générés depuis `agents/_body/*.body.md` par `scripts/build-prompts.sh` |
+| `.claude/skills/*` | Rien à la racine. Sources : `skills/execute/SKILL.md` (déployée dans `.claude/commands/`, emplacement legacy) et `skills/_template/` |
+| `.claude/rules/*` | **Rien trouvé** |
+| Hooks existants | `agent-playbook/hooks/guard_bash.py` (PreToolUse, par rôle, via le frontmatter) + `guard-bash.sh` (wrapper **bash** : contraire à la règle « hooks Python uniquement ») |
+| `.mcp.json` | **Rien trouvé** |
+| `init-project.sh` | 553 lignes ; copie agents, commandes, templates, tracker, hooks et settings |
+
+### 2. Hooks qui renvoient `updatedInput`
+**Rien trouvé.**
+
+### 3. Hooks de frontmatter (agents/skills) qui *approuvent* des actions
+**Rien trouvé.** `guard_bash.py` ne renvoie que `deny` ou `ask`. La doc des permissions confirme qu'un `deny` venant d'un frontmatter reste appliqué, et que depuis 2.1.345 un `allow` est ignoré.
+
+### 4. Modèle et outils par rôle (état de départ)
+
+| Rôle | tools | model |
+|---|---|---|
+| product-manager | Read, Edit, Write, Glob, Grep, Bash | opus |
+| software-engineer | Read, Edit, Write, Bash, Glob, Grep | inherit |
+| tester (= QA) | Read, Bash, Glob, Grep | opus |
+| technical-writer | Read, Edit, Write, Glob, Grep, Bash | sonnet |
+| oncall-engineer | Read, Edit, Write, Bash, Glob, Grep | sonnet |
+| refactoring-reviewer | Read, Write, Bash, Glob, Grep | opus |
+
+### 5. Oracles (golden sets, références de prix ou Greeks, fixtures)
+Seulement `agent-playbook/scripts/tests/fixtures/` (entrées du test de build). **Aucun golden numérique.** Ceux de finance-monitor ne sont pas accessibles depuis cette session.
+
+### 6. `/context` (lancé en headless dans la session cloud)
+22,8k tokens au démarrage : prompt système 1,9k, outils 13,1k, outils différés 14,9k, skills 6,3k (aucune ne vient du dépôt). MCP apportés par le dépôt : 0. Les outils différés viennent des connecteurs de la session cloud. **Non représentatif du poste Windows.**
+
+### 7. Payloads de hooks réels (dump temporaire, puis supprimé)
+Capturés via `--settings`, anonymisés, gardés comme fixtures de test dans `agent-playbook/hooks/tests/payloads/`.
+- `PreToolUse`, `PostToolUse`, `Stop`, `SubagentStop` contiennent **`model`**, **`context_window.context_window_size`**, `effort.level` et `permission_mode`.
+- `Stop` / `SubagentStop` contiennent `stop_hook_active` et `last_assistant_message`.
+- La forme de `PostToolUse.tool_response` pour Bash : `{stdout, stderr, interrupted, isImage, noOutputExpected}`.
+- `SessionStart` (headless, `source: startup`) ne contient **pas** `model`.
+- `PostModelSwitch` n'a pas pu être déclenché en headless.
+
+### Écarts entre le prompt de mission et la doc officielle
+
+| Prompt | Doc / réalité | Décision |
+|---|---|---|
+| `model_sentinel` lit `model` + `context_window` dans Stop/PostToolUse | Le résumé de la doc disait « absent ». **Le payload réel les contient.** | Le prompt avait raison. Le dump l'emporte sur le résumé de doc. Design d'origine conservé. |
+| `trim_output.py` sur la sortie | `updatedToolOutput` (PostToolUse) remplace la sortie de **tous** les outils, à condition de garder la forme de l'outil | Faisable |
+| Sandbox Bash pour le poste principal | Sandbox : macOS, Linux, WSL2 ; **pas Windows natif** ; ne couvre pas Read/Edit/Write | Sur Windows natif, la protection reste les `deny Read` + le guard |
+| Stop hook dans le frontmatter | Converti en `SubagentStop` | `stop_pytest.py` va dans `settings.json` |
+| CLAUDE.md < 150 lignes | La doc vise < 200 | Cible du prompt gardée (plus stricte) |
+| PM / Tech-Writer sans Bash | Ils pilotent le tracker par `tracker_*`, qui passe par Bash | Bash gardé, mais en **liste blanche** dans le guard (env, tracker, git en lecture seule) |
+| Hooks de projet | Ignorés tant que le dossier n'est pas « trusted » | Démos via `--settings` ; hooks de frontmatter non démontrables sans ton trust |
+
+---
+
+## Critères d'acceptation
+
+### Phase 0
+- [x] `docs/best-practices-rollout.md` existe ; chaque section est remplie ou marquée « rien trouvé »
+
+### Phase 1 — CLAUDE.md court + rules
+- [x] CLAUDE.md < 150 lignes : template **67**, projet généré avec les QA standards quant-finance **113**, démo `examples/bs-demo/CLAUDE.md` **116** (avant : 92 + ~53 injectées ≈ 145)
+- [x] Mapping ancien → nouveau, aucune consigne perdue (voir ci-dessous ; vérification mécanique : 82/87 lignes reprises mot pour mot, les 5 autres sont des titres)
+- [ ] `/doctor prompt-audit` propre : **pas encore**. 9 constats ; 3 corrigés (chemin de PROCESS.md, exemple de test contraire à la règle des floats, « without exception ») ; 3 renvoient à des fichiers créés en phases 2, 3 et 6 (`oracles.txt`, `qa-reviewer`, `/verify`) ; 3 signalements laissés tels quels (SOLID, Polars dans un projet stdlib, « stop immediately » : ce sont tes standards). Nouvel audit sur un projet neuf en phase 9.
+
+#### Mapping ancien → nouveau
+
+| Ancien emplacement | Nouveau |
+|---|---|
+| `copilot-instructions.md` — Design (SOLID), Language & Stack, Style & Quality, Linting & Formatting, Performance | `rules/python.md` (`paths: **/*.py, **/pyproject.toml`) |
+| `copilot-instructions.md` — Testing Standards, Test Template | `rules/tests.md` (`paths: tests/**, **/test_*.py, …`) + nouvelle règle « oracles en lecture seule » |
+| `copilot-instructions.md` — Toolchain env.sh, Asking for Clarification | `rules/general.md` (sans `paths`, chargée à chaque session) + nouvelle règle « tracker » |
+| `copilot-instructions.md` lui-même | **Généré** par `make build` depuis `rules/` (plus les `copilot/instructions/*.instructions.md` avec `applyTo`). Toujours déployé, une seule source. |
+| Template : `## Coding Standards` (pointeur) | `## Team` → `.claude/rules/` |
+| Template : `## Skills Path` (commentaire d'installation superpowers) | `PORTING.md` §3a |
+| Template : `## Entry Points` | `## Commands` (pré-rempli avec `${PYTEST}`, `${RUFF}`, `/verify`, `/execute`) |
+| Template : `## Domain-Specific Rules` + `## Dependencies Between Tasks` | `## Non-obvious Conventions` |
+| Template : commentaires de `batch_size`, `tracker`, GitHub Project, Azure, `agent_variant` | `PORTING.md` §3a, mot pour mot. **Les clés restent dans CLAUDE.md** : `env.sh`, `init-project.sh`, `wire-github-project.sh` et les agents les lisent (écart volontaire au plan : les déplacer cassait 5 consommateurs) |
+| — | `# Compact instructions` (nouveau) |
+
+### Phase 2 — Hooks déterministes
+Preuve : `docs/demos/phase2.md` (généré par `agent-playbook/scripts/demos/phase2.py` : 9/9 vérifications, 4 appels `claude -p` sur haiku, **0,0146 $**). La moitié hors ligne (payloads envoyés aux hooks, gratuite) tourne dans `make test`.
+- [x] (a) Tentative d'éditer un golden bloquée : `sed -i` refusé par `guard_oracle.py` (exit 2, raison renvoyée au modèle) ; Edit refusé par `deny Edit(./tests/golden/**)` (présent dans `permission_denials`) ; sha256 du golden identique avant et après
+- [x] (b) Un test rouge empêche la fin de tour : premier Stop refusé (`stop_pytest.py` exit 2 avec la queue de pytest), le modèle a repris la main et expliqué l'échec
+- [x] (c) Pas de boucle infinie sur Stop : événements Stop enregistrés `[false, true]`, la session se termine (exit 0, 3 tours) alors que la suite est toujours rouge
+- [x] En plus : `trim_output.py` vérifié en direct. Une sortie pytest de 310 lignes arrive au modèle en 101 lignes (en-tête « N lignes masquées » + 100 dernières). Le placement `hookSpecificOutput.updatedToolOutput` est donc confirmé, pas supposé.
+
+#### Ce qui a changé
+| Avant | Après |
+|---|---|
+| `guard-bash.sh` (wrapper bash) → `guard_bash.py` | Frontmatter : `python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role <r> \|\| exit 2`. Le wrapper reste dans le dépôt, marqué DEPRECATED, et n'est plus déployé (tu as demandé de ne rien supprimer). `\|\| exit 2` garde le comportement *fail-closed* du wrapper : sans Python, Bash est bloqué. |
+| PM / TW : Bash libre (sauf règles communes) | **Liste blanche** : `source .claude/env.sh`, `tracker_*`, lecture (ls, cat, grep, find sans -exec/-delete…), git en lecture seule |
+| Lectures de credentials par Bash non filtrées | Refusées pour tous les rôles (`~/.ssh` sauf known_hosts/*.pub, `~/.aws`, `~/.azure`, `~/.gnupg`, `~/.config/gcloud|gh`, `.netrc`, `.git-credentials`, `.env*` sauf .example/.sample/.template…). Utile surtout sur Windows, sans sandbox. |
+| — | `guard_oracle.py` (PreToolUse Bash) : globs de `.claude/oracles.txt` (template `templates/oracles.txt.template`, défaut `tests/golden/**`). Couvre `sed -i`/`perl -i` (y compris `-pi`), `mv`, `rm`, `cp`/`install`/`ln`/`rsync` (destination), `dd of=`, `>`/`>>`, `tee`, `truncate`, `git checkout/restore/rm/mv/clean/stash`, les `cd` qui précèdent, `bash -c '…'`, et les dossiers parents (`rm -rf tests`). |
+| — | `stop_pytest.py` (Stop, dans `settings.json` : dans le frontmatter il deviendrait SubagentStop) : `stop_hook_active` → exit 0 ; pas de tests → exit 0 ; `STOP_PYTEST=0` le coupe ; timeout `STOP_PYTEST_TIMEOUT` (300 s) → erreur non bloquante ; rouge → exit 2 + 40 dernières lignes. |
+| — | `trim_output.py` (PostToolUse Bash) : ne touche qu'aux commandes pytest ; seuils `TRIM_OUTPUT_MAX_LINES` (150) / `TRIM_OUTPUT_KEEP_LINES` (100). Ne change que ce que voit Claude, pas l'exécution. |
+| Code dupliqué dans le guard | `hooks/_hooklib.py` (lecture du payload, découpage shell, heredocs, redirections, globs) partagé par les quatre hooks |
+| `settings.json.template` : permissions seules | + bloc `hooks` (oracle, trim, stop) + `deny Edit/Write(./tests/golden/**)` |
+| `make lint` : shellcheck | + `ruff` sur `hooks/` et `scripts/demos/` |
+| 112 tests de hooks | **162** (`hooks/tests/test_new_hooks.py` : 50 tests construits sur les payloads réels) |
+
+Écart signalé : l'oracle par Bash est une **liste noire de commandes d'écriture**, donc best-effort. `python -c "open('tests/golden/x','w')"` passe. La vraie barrière pour Bash sera le sandbox en phase 4 (sauf Windows natif). Les règles `deny Edit/Write` sont, elles, étanches pour les outils de fichiers.
+
+### Phase 3 — Rôles
+Preuve : `docs/demos/phase3.md` (`agent-playbook/scripts/demos/phase3.py` : 11/11 vérifications, 4 appels payants, **0,0567 $**). Les frontmatters générés sont verrouillés par `scripts/tests/test_agents_frontmatter.py` (YAML valide, modèle et effort explicites, outils du QA).
+- [x] Tableau rôle → tools → model → effort → isolation (ci-dessous)
+- [x] Le QA ne peut ni écrire ni exécuter (démontré) : la session `--agent qa-reviewer` expose exactement `['Glob', 'Grep', 'Read']` (événement `init`), tourne sur haiku, aucun fichier créé
+- [x] En plus : tests depuis la spec seule. `spec_to_tests.py` (sonnet, `--tools ""`, `--restricted`, dossier vide) a écrit 40 tests à partir de la spec : **40/40 verts** sur le vrai pricer, **12 rouges** sur un mutant (strike du put non actualisé)
+- [x] En plus : isolation du SWE. Un sous-agent `isolation: worktree` écrit dans `.claude/worktrees/agent-…`, son Write vers le checkout principal est refusé, et `worktree_handoff.py` rapatrie le diff (non commité). Contre-expérience : **sans `worktree.baseRef: "head"`, le worktree part de la branche par défaut d'origin et n'a pas le travail de la branche courante**. D'où ce réglage dans `settings.json.template`.
+
+| Rôle | tools | model | effort | isolation | Pourquoi |
+|---|---|---|---|---|---|
+| product-manager | Read, Edit, Write, Glob, Grep, Bash (liste blanche) | opus | high | — | Premier et dernier filtre : une spec floue ou une recette laxiste coûte un cycle complet. Le jugement prime sur le coût. |
+| software-engineer | Read, Edit, Write, Bash, Glob, Grep | opus (avant : `inherit`) | high | **worktree** | Le code est le livrable le plus cher à refaire. `inherit` rendait coût et qualité dépendants de qui lançait la session. |
+| tester | Read, Write, Edit, Bash, Glob, Grep — écriture limitée aux tests par `guard_write_scope.py` | sonnet (avant : opus) | high | — | Travail bien cadré (spec → tests → exécution → verdict). Le jugement difficile est sorti : la spec est déjà groomée par opus, la revue est faite par le qa-reviewer. `high` parce qu'un faux PASS coûte cher. |
+| **qa-reviewer** (nouveau) | Read, Grep, Glob | haiku | low | — | Lecture d'un diff ciblée sur bugs, numérique, cas limites ; pas de style. Pas cher, donc lancé à chaque cycle. Ses constats sont confirmés ou réfutés par un test du tester, donc un faux positif de haiku ne coûte qu'un test. |
+| technical-writer | Read, Edit, Write, Glob, Grep, Bash (liste blanche) | sonnet | medium | — | Rédaction à partir d'artefacts existants. |
+| oncall-engineer | Read, Edit, Write, Bash, Glob, Grep | sonnet | medium | — | Diagnostic CI/infra guidé par les logs. Seul rôle autorisé à `gh`/`az`/push (guard). |
+| refactoring-reviewer | Read, Write, Bash, Glob, Grep | opus | high | — | Analyse de tout un codebase, rare et à fort levier. |
+
+**Effort** : champ `effort:` du frontmatter (doc : `low`…`max`, « overrides the session effort level, but not the `CLAUDE_CODE_EFFORT_LEVEL` environment variable »). Formules du type « think hard » dans les prompts : **rien trouvé** (grep sur `agents/_body/` et `skills/`), donc rien à retirer.
+
+#### Pipeline modifié (`/execute`)
+1. SWE dans son worktree → `worktree_handoff.py collect` rapatrie le diff dans le checkout principal (non commité, comme avant) et range le patch dans `.claude/handoff/issue-N.patch` (gitignoré). En rework, le SWE réapplique ce patch en premier : son nouveau worktree part de HEAD.
+2. `qa-reviewer` (haiku) lit `.claude/review/issue-N.diff` ; l'orchestrateur poste son rapport.
+3. `tester` : tests depuis la spec seule (étape 0), suite complète, chaque constat BLOCKER/MAJOR confirmé ou réfuté par un test (étape 4b), verdict.
+4. PM, tech-writer et commit inchangés ; nettoyage du patch et du diff après commit.
+- `env.sh` résout `TRACKER_FILE_ROOT` vers le checkout principal (`git rev-parse --git-common-dir`), sinon un SWE en worktree déplacerait les fichiers du tracker dans sa copie (test bats `scripts/tests/test_env_sh.bats`).
+- `.worktreeinclude` (template) : `.env`, `.env.*` sauf `.example`, `.claude/settings.local.json`, `config/*.local.*`.
+
+Écarts signalés :
+- L'isolation n'est documentée que pour un sous-agent lancé par l'outil Agent, pas pour `claude --agent` (doc sub-agents/worktrees). `/execute` écrit `claude --agent …` : si l'isolation ne s'applique pas, `worktree_handoff.py` voit que le « worktree » est le checkout principal et ne fait rien. Le pipeline marche dans les deux cas, mais sans isolation dans le second.
+- Le Read d'un sous-agent isolé **n'est pas confiné** au worktree (contre-expérience : haiku a lu le fichier du checkout principal et affirmé qu'il existait). Seul Write l'est. Sans conséquence pour la sécurité, mais un SWE peut lire un état différent de celui qu'il modifie.
+
+### Phase 4 — Sandbox et permissions
+- [ ] Aucune valeur sandbox invalide signalée
+- [ ] `cat ~/.ssh/id_*` refusé
+
+### Phase 5 — MCP léger
+- [ ] Avant/après `/context` documenté
+
+### Phase 6 — Skill `verify`
+- [ ] `/verify` sur une branche propre → OK
+- [ ] `/verify` avec un test cassé volontairement → KO avec la bonne raison
+
+### Phase 7 — Headless et observabilité
+- [ ] Un run headless de démo produit une ligne de log
+- [ ] Rapport par modèle produit
+- [ ] Code de sortie correct
+
+### Phase 8 — Banc « model swap »
+- [ ] Tableau markdown dans `docs/`
+- [ ] Tolérances numériques documentées
+
+### Phase 9 — Propagation
+- [ ] Un projet généré à neuf passe `/verify`
+- [ ] Il passe les démos des phases 2 et 7
+- [ ] Patch ou guide finance-monitor prêt (sans y toucher)
+
+---
+
+## Ce que je n'ai pas pu vérifier
+*(complété au fil des phases)*
+
+- **Exécution sous Windows** (phase 2) : toutes les démos ont tourné sous Linux. Non vérifiés : que `python` désigne bien Python 3 sur ton poste (et pas l'alias du Microsoft Store), que Git Bash transmet `$CLAUDE_PROJECT_DIR` avec des chemins `C:\…` que Python accepte, et que `|| exit 2` est interprété si Claude Code retombe sur PowerShell (pas de Git Bash). Test à faire chez toi : `python agent-playbook/scripts/demos/phase2.py --offline`.
+- **Hooks de projet en dossier « trusted »** (phase 2) : les démos passent les hooks par `--settings`, parce que le classifieur m'a refusé de marquer un dossier comme trusted. Le chemin normal (`.claude/settings.json` d'un projet trusted) n'a pas été exécuté.
+- **Hooks de frontmatter** (`guard_bash.py --role …`) : couverts par 112 tests unitaires, pas par un run d'agent réel (même raison : trust).
+- **Bash d'un sous-agent isolé en headless** (phase 3) : dans la démo, les appels Bash du sous-agent en worktree ont été refusés alors que `Bash(git rev-parse *)` figurait dans `--allowedTools`. Pas investigué. Risque : un `/execute` lancé en headless (`claude -p`) avec un SWE isolé pourrait ne pas pouvoir lancer pytest. En interactif, ce serait une demande de permission. À tester sur ton poste avant d'automatiser.
+- **SWE réel en worktree** : démontré avec un sous-agent haiku de démo, pas avec le vrai `software-engineer` (opus) sur un ticket complet, pour ne pas dépenser hors budget.
+- **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $), démo phase 3 (0,118 $ : 0,0017 + 0,0534 + 0,0059 de mise au point, puis 0,0567 pour le log). Les 5 $ des phases 7–8 sont intacts.

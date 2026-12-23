@@ -28,6 +28,12 @@ teardown() { rm -rf "${TMPDIR}"; }
     [ -f "${AGENTS_OUT}/sample.md" ]
     grep -q '^name: sample$' "${AGENTS_OUT}/sample.md"
     grep -q '^tools: ' "${AGENTS_OUT}/sample.md"
+    grep -q '^model: sonnet$' "${AGENTS_OUT}/sample.md"
+    grep -q '^effort: low$' "${AGENTS_OUT}/sample.md"
+    ! grep -q 'inherit' "${AGENTS_OUT}/sample.md"
+    grep -q '^hooks:$' "${AGENTS_OUT}/sample.md"
+    grep -qF "command: 'python \"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py\" --role sample || exit 2'" "${AGENTS_OUT}/sample.md"
+    ! grep -q 'guard-bash.sh' "${AGENTS_OUT}/sample.md"
 }
 
 @test "build-prompts: emits a Copilot chatmode with Copilot frontmatter" {
@@ -64,4 +70,22 @@ teardown() { rm -rf "${TMPDIR}"; }
         --agents-out "${AGENTS_OUT}" --chatmodes-out "${CHATMODES_OUT}"
     sha1_b=$(sha1sum "${AGENTS_OUT}/sample.md" "${CHATMODES_OUT}/sample.chatmode.md")
     [ "${sha1_a}" = "${sha1_b}" ]
+}
+
+@test "build-prompts: turns rules/ into Copilot instructions (applyTo from paths)" {
+    RULES_DIR="${TMPDIR}/rules"; COPILOT_OUT="${TMPDIR}/copilot-out"
+    mkdir -p "${RULES_DIR}"
+    printf -- '---\npaths:\n  - "**/*.py"\n  - "tests/**"\n---\n\n# Py rule\n\n- be typed\n' > "${RULES_DIR}/py.md"
+    printf -- '# Always rule\n\n- ask when unsure\n' > "${RULES_DIR}/always.md"
+
+    run bash "${SCRIPT}" --body-dir "${BODY_DIR}" --skills-dir "${SKILLS_DIR}" \
+        --agents-out "${AGENTS_OUT}" --chatmodes-out "${CHATMODES_OUT}" \
+        --rules-dir "${RULES_DIR}" --copilot-out "${COPILOT_OUT}"
+    [ "$status" -eq 0 ]
+
+    grep -qx "applyTo: '\*\*/\*.py,tests/\*\*'" "${COPILOT_OUT}/copilot/instructions/py.instructions.md"
+    grep -qx "applyTo: '\*\*'" "${COPILOT_OUT}/copilot/instructions/always.instructions.md"
+    ! grep -q '^paths:' "${COPILOT_OUT}/copilot/instructions/py.instructions.md"
+    grep -q '^- be typed$' "${COPILOT_OUT}/copilot-instructions.md"
+    grep -q '^- ask when unsure$' "${COPILOT_OUT}/copilot-instructions.md"
 }

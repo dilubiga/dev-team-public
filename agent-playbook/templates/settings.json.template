@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "worktree": {
+    "baseRef": "head"
+  },
+  "permissions": {
+    "allow": [
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep",
+      "Bash(source .claude/env.sh)",
+      "Bash(source .claude/env.sh *)",
+      "Bash(check_toolchain)",
+      "Bash(tracker_*)",
+      "Bash(git status *)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git diff)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git mv *)",
+      "Bash(git rm *)",
+      "Bash(git switch *)",
+      "Bash(git checkout -b *)",
+      "Bash(git branch *)",
+      "Bash(git stash *)",
+      "Bash(git rev-parse *)",
+      "Bash(git ls-files *)",
+      "Bash(ls *)",
+      "Bash(ls)",
+      "Bash(mkdir *)",
+      "Bash(mv *)",
+      "Bash(cp *)",
+      "Bash(cat *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc *)",
+      "Bash(sort *)",
+      "Bash(diff *)",
+      "Bash(find *)",
+      "Bash(grep *)",
+      "Bash(python -m pytest *)",
+      "Bash(python -m ruff *)",
+      "Bash(python -m black *)",
+      "Bash(python -m isort *)",
+      "Bash(python3 -m pytest *)",
+      "Bash(python3 -m ruff *)",
+      "Bash(python3 -m black *)",
+      "Bash(python3 -m isort *)",
+      "Bash(py -m pytest *)",
+      "Bash(py -m ruff *)",
+      "Bash(py -m black *)",
+      "Bash(py -m isort *)",
+      "Bash(.venv/bin/python -m pytest *)",
+      "Bash(.venv/bin/python -m ruff *)",
+      "Bash(.venv/bin/python -m black *)",
+      "Bash(.venv/bin/python -m isort *)",
+      "Bash(.venv/Scripts/python -m pytest *)",
+      "Bash(.venv/Scripts/python -m ruff *)",
+      "Bash(.venv/Scripts/python -m black *)",
+      "Bash(.venv/Scripts/python -m isort *)",
+      "Bash(pytest *)",
+      "Bash(ruff *)",
+      "Bash(black *)",
+      "Bash(isort *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git push)",
+      "Bash(rm *)",
+      "Bash(gh *)",
+      "Bash(az *)",
+      "Bash(pip install *)",
+      "Bash(python -m pip install *)",
+      "Bash(python3 -m pip install *)",
+      "Bash(py -m pip install *)",
+      "Bash(curl *)",
+      "Bash(wget *)"
+    ],
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --force-with-lease *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean -f*)",
+      "Bash(git commit --no-verify *)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/.env)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.azure/**)",
+      "Read(~/.config/gh/**)",
+      "Edit(./tests/golden/**)",
+      "Write(./tests/golden/**)",
+      "Edit(./.claude/settings.json)",
+      "Write(./.claude/settings.json)",
+      "Edit(./.claude/settings.local.json)",
+      "Write(./.claude/settings.local.json)",
+      "Edit(./.claude/hooks/**)",
+      "Write(./.claude/hooks/**)",
+      "Edit(./.claude/agents/**)",
+      "Write(./.claude/agents/**)",
+      "Edit(./.claude/skills/**)",
+      "Write(./.claude/skills/**)",
+      "Edit(./.claude/commands/**)",
+      "Write(./.claude/commands/**)",
+      "Edit(./.claude/rules/**)",
+      "Write(./.claude/rules/**)",
+      "Edit(./.claude/env.sh)",
+      "Write(./.claude/env.sh)",
+      "Edit(./.claude/lib/**)",
+      "Write(./.claude/lib/**)",
+      "Edit(./.claude/scripts/**)",
+      "Write(./.claude/scripts/**)",
+      "Edit(./.claude/oracles.txt)",
+      "Write(./.claude/oracles.txt)",
+      "Edit(./.mcp.json)",
+      "Write(./.mcp.json)",
+      "Edit(./CLAUDE.md)",
+      "Write(./CLAUDE.md)",
+      "Edit(./.github/workflows/**)",
+      "Write(./.github/workflows/**)",
+      "Edit(./.github/copilot-instructions.md)",
+      "Write(./.github/copilot-instructions.md)",
+      "Edit(./.github/instructions/**)",
+      "Write(./.github/instructions/**)",
+      "Edit(./.vscode/tasks.json)",
+      "Write(./.vscode/tasks.json)",
+      "Edit(./.vscode/settings.json)",
+      "Write(./.vscode/settings.json)",
+      "Edit(./.vscode/launch.json)",
+      "Write(./.vscode/launch.json)",
+      "Edit(./.npmrc)",
+      "Write(./.npmrc)",
+      "Edit(./.worktreeinclude)",
+      "Write(./.worktreeinclude)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_oracle.py\" || exit 2"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/trim_output.py\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_pytest.py\"",
+            "timeout": 360
+          }
+        ]
+      }
+    ]
+  }
+}

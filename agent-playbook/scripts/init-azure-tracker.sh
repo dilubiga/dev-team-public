@@ -31,7 +31,6 @@ err()  { echo -e "${RED}[error]${NC} $*" >&2; }
 die()  { err "$*"; exit 1; }
 
 # ── Source project.env if present ────────────────────────────────────────────
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Walk up from $PWD looking for .claude/project.env so the script works when
 # run from a project root or from inside agent-playbook/scripts/.

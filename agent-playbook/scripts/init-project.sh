@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2076  # quoted RHS of =~ is the intended literal array-membership idiom
 # init-project.sh — Bootstrap a new project with the agent-playbook dev team.
 #
 # Usage:
@@ -170,7 +171,7 @@ mkdir_if_absent "${TARGET_DIR}/.claude/templates"
 mkdir_if_absent "${TARGET_DIR}/.claude/templates/qa-standards"
 
 # Copy agent files (each agent handles both file-based and GitHub modes)
-for agent in product-manager software-engineer tester oncall-engineer refactoring-reviewer technical-writer; do
+for agent in product-manager software-engineer tester qa-reviewer oncall-engineer refactoring-reviewer technical-writer; do
     src="${PLAYBOOK_ROOT}/agents/${agent}.md"
     dst="${TARGET_DIR}/.claude/agents/${agent}.md"
     if [[ ! -f "${src}" ]]; then
@@ -191,7 +192,21 @@ for skill_md in "${PLAYBOOK_ROOT}/skills"/*/SKILL.md; do
     copy_if_absent "${skill_md}" "${TARGET_DIR}/.claude/commands/${skill_name}.md"
 done
 
-# Copy copilot-instructions.md
+# Coding standards. rules/*.md is the source: Claude Code reads .claude/rules/
+# (path-scoped via frontmatter `paths:`); Copilot reads the generated
+# .github/copilot-instructions.md and .github/instructions/*.instructions.md.
+mkdir_if_absent "${TARGET_DIR}/.claude/rules"
+for rule in "${PLAYBOOK_ROOT}/rules"/*.md; do
+    copy_if_absent "${rule}" "${TARGET_DIR}/.claude/rules/$(basename "${rule}")"
+done
+mkdir_if_absent "${TARGET_DIR}/.github/instructions"
+for instr in "${PLAYBOOK_ROOT}/copilot/instructions"/*.instructions.md; do
+    copy_if_absent "${instr}" "${TARGET_DIR}/.github/instructions/$(basename "${instr}")"
+done
+copy_if_absent \
+    "${PLAYBOOK_ROOT}/copilot-instructions.md" \
+    "${TARGET_DIR}/.github/copilot-instructions.md"
+# Kept for agents and docs that still cite .claude/copilot-instructions.md.
 copy_if_absent \
     "${PLAYBOOK_ROOT}/copilot-instructions.md" \
     "${TARGET_DIR}/.claude/copilot-instructions.md"
@@ -201,12 +216,53 @@ copy_if_absent \
     "${PLAYBOOK_ROOT}/templates/task.todo.md" \
     "${TARGET_DIR}/.claude/templates/task.todo.md"
 
-# Seed settings.local.json so the agent team can run out of the box.
-# Without this, the first SWE run blocks on permission prompts for mkdir,
-# pytest, ruff, Write(*), etc.
+# Seed the team's shared permission policy (.claude/settings.json — commit it).
+# Allows the routine toolchain so agents run without prompts; asks before
+# push / rm / gh / az / installs; denies force-push, hard reset and secret reads.
+# Personal tweaks go in .claude/settings.local.json (git-ignored). Note that a
+# deny here cannot be overridden by an allow anywhere else.
 copy_if_absent \
-    "${PLAYBOOK_ROOT}/templates/settings.local.json.template" \
-    "${TARGET_DIR}/.claude/settings.local.json"
+    "${PLAYBOOK_ROOT}/templates/settings.json.template" \
+    "${TARGET_DIR}/.claude/settings.json"
+
+# Deploy the hooks (Python only, so they run the same on Windows):
+#   guard_bash.py    per-agent PreToolUse guard, wired in each agent's frontmatter
+#   guard_oracle.py  PreToolUse Bash: blocks writes to the globs in .claude/oracles.txt
+#   trim_output.py   PostToolUse Bash: shortens long pytest output Claude sees
+#   stop_pytest.py   Stop: refuses to end the turn while the suite is red
+# The last three are declared in .claude/settings.json. Claude Code only runs
+# project hooks once the folder is trusted (accept the trust prompt on first launch).
+HOOKS_DST="${TARGET_DIR}/.claude/hooks"
+mkdir_if_absent "${HOOKS_DST}"
+for hook_file in _hooklib.py guard_bash.py guard_oracle.py guard_write_scope.py trim_output.py stop_pytest.py; do
+    copy_if_absent "${PLAYBOOK_ROOT}/hooks/${hook_file}" "${HOOKS_DST}/${hook_file}"
+done
+
+# Python helpers used by the agents and /execute:
+#   worktree_handoff.py  brings the SWE's worktree diff back into the main checkout
+#   spec_to_tests.py     tester: acceptance tests from the spec alone (sandboxed claude -p)
+#   ioc_scan.py          supply-chain worm indicators and persistence vectors (python .claude/scripts/ioc_scan.py)
+SCRIPTS_DST="${TARGET_DIR}/.claude/scripts"
+mkdir_if_absent "${SCRIPTS_DST}"
+for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py; do
+    copy_if_absent "${PLAYBOOK_ROOT}/scripts/${script_file}" "${SCRIPTS_DST}/${script_file}"
+done
+
+# Gitignored files Claude Code copies into worktrees (the SWE runs in one).
+copy_if_absent \
+    "${PLAYBOOK_ROOT}/templates/worktreeinclude.template" \
+    "${TARGET_DIR}/.worktreeinclude"
+
+# npm projects: install scripts off, exact versions (see templates/npmrc.template).
+if [[ -f "${TARGET_DIR}/package.json" ]]; then
+    copy_if_absent "${PLAYBOOK_ROOT}/templates/npmrc.template" "${TARGET_DIR}/.npmrc"
+fi
+
+# Oracles: files no agent may change (golden values, reference datasets).
+# Enforced by guard_oracle.py (Bash) and by deny Edit/Write rules in settings.json.
+copy_if_absent \
+    "${PLAYBOOK_ROOT}/templates/oracles.txt.template" \
+    "${TARGET_DIR}/.claude/oracles.txt"
 
 # Seed env.sh so SWE / QA / execute resolve the Python toolchain uniformly,
 # even on Git Bash for Windows where `pytest` may not be on PATH but `py` is.
@@ -325,8 +381,6 @@ if [[ ! -f "${QA_STANDARDS_SRC}" ]]; then
 else
     # Only inject if CLAUDE.md was just created (not already present)
     if [[ " ${CREATED[*]} " =~ " CLAUDE.md " ]]; then
-        # Extract the content block (everything after the first --- line) from the QA template
-        QA_CONTENT=$(tail -n +5 "${QA_STANDARDS_SRC}")
         # Replace the placeholder comment in CLAUDE.md with the actual QA standards
         # Use Python for reliable multi-line replacement (avoids sed portability issues)
         source "${SCRIPT_DIR}/lib/find-python.sh"

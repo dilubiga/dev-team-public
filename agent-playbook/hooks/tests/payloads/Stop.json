@@ -1,0 +1,19 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "/home/dev/.claude/projects/-home-dev-project/00000000-0000-0000-0000-000000000000.jsonl",
+  "cwd": "/home/dev/project",
+  "prompt_id": "redacted",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-opus-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "All three steps ran: `echo hello-dump` printed `hello-dump`, `seq 1 5` printed 1 through 5, and the subagent replied \"done\".\n\nfinished",
+  "background_tasks": [],
+  "session_crons": []
+}

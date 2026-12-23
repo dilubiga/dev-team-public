@@ -173,7 +173,18 @@ Preuve : `docs/demos/phase4.md` (`agent-playbook/scripts/demos/phase4.py` : 13/1
 **Sous Windows natif**, il reste : les `deny Read` (outil Read et `cat`), les gardes par rôle et les oracles. `python -c "open(...)"` peut y lire un secret : sans sandbox, rien ne l'arrête. WSL2 apporte la sandbox.
 
 ### Phase 5 — MCP léger
-- [ ] Avant/après `/context` documenté
+Preuve : `docs/demos/phase5.md` (`agent-playbook/scripts/demos/phase5.py`, 0,0266 $).
+- [x] Avant/après `/context` documenté : **21,6k → 23,6k tokens, soit +2k, pas une baisse**
+
+| Mesure | Résultat |
+|---|---|
+| Outils MCP vus par les 7 rôles, serveur de 10 outils connecté | **0** : leur liste `tools:` les filtre |
+| Coût de ces 10 outils dans la session principale | 1,9k tokens en « deferred », total +0,1k seulement |
+| Fichiers mémoire (CLAUDE.md + rules) | 1,6k → 3,3k : `general.md` et `supply-chain.md` se chargent maintenant à chaque session. Avant, les standards n'étaient chargés que si l'agent allait lire `copilot-instructions.md`. |
+
+Écarts signalés :
+- **`mcpServers: {}` dans les rôles : pas fait.** La doc dit que ce champ *ajoute* des serveurs. Il n'en retire aucun, et `tools:` suffit.
+- **`enableAllProjectMcpServers: false` ne bloque pas `claude -p`** : le serveur du `.mcp.json` démarre quand même, même dans un dossier non approuvé. Le réglage est gardé pour l'interactif. En headless, il faut `--strict-mcp-config` (ou `disabledMcpjsonServers`) : le wrapper de la phase 7 devra l'imposer.
 
 ### Phase 6 — Skill `verify`
 - [ ] `/verify` sur une branche propre → OK

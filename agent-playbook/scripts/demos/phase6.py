@@ -28,6 +28,10 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from playbook_init import run_init
+
 LOG = logging.getLogger("demo.phase6")
 REPO = Path(__file__).resolve().parents[3]
 PLAYBOOK = REPO / "agent-playbook"
@@ -52,8 +56,7 @@ def git(project: Path, *args: str) -> None:
 def build(root: Path, name: str) -> Path:
     project = root / name
     shutil.copytree(REPO / "examples" / "bs-demo", project, ignore=shutil.ignore_patterns("__pycache__", ".*_cache"))
-    subprocess.run(["bash", str(PLAYBOOK / "scripts" / "init-project.sh"), str(project)],
-                   check=True, capture_output=True, stdin=subprocess.DEVNULL)
+    run_init(project)
     git(project, "init", "-q")
     git(project, "add", "-A")
     git(project, "commit", "-qm", "init")

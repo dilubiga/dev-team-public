@@ -438,6 +438,7 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 | **Pre-commit verdict** | `/verify` (`scripts/verify.py`) | One OK/KO from ruff, mypy, pytest and the oracle manifest. `/execute` runs it before offering a commit. Only a human can accept an oracle change (`--write-manifest`). |
 | **Model sentinel** | `hooks/model_sentinel.py` (PostToolUse, Stop, SubagentStop) | Logs the model of every turn in `.claude/model-log.jsonl` and warns when it is not the expected one. Subagents are compared with their `model:`; the main session with `CLAUDE_EXPECTED_MODEL`, to set in the `env` block of `.claude/settings.local.json`. Use a full model ID to catch a fallback to an older version. Read the log with `scripts/model_report.py`. |
 | **Unattended runs** | `scripts/run_headless.py` | `claude -p` with mandatory turn and dollar limits, an explicit permission mode, one line per run in `logs/headless.jsonl`, and an exit code: 1 error, 3 blocked, 4 wrong model. |
+| **Upgrade** | `scripts/upgrade_project.py` | Brings an existing project to this version: adds missing files, replaces the ones never customised, lists the rest for review. Report only unless `--apply`. Re-running `init-project.sh` alone would leave the new hooks undeclared. |
 | **Environment hook** | `hooks/load_env.py` (SessionStart) | Loads `.claude/env.sh` into every Bash command, so agents call `tracker_*` and `run_pytest` plainly and allow rules can match them. |
 
 **Guard hook policy:**

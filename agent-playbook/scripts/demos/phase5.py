@@ -25,6 +25,10 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from playbook_init import run_init
+
 LOG = logging.getLogger("demo.phase5")
 REPO = Path(__file__).resolve().parents[3]
 SERVER = '''import json, sys
@@ -49,8 +53,7 @@ def generate(root: Path, name: str, playbook: Path) -> Path:
     project = root / name
     shutil.copytree(REPO / "examples" / "bs-demo", project,
                     ignore=shutil.ignore_patterns("__pycache__", ".claude", "CLAUDE.md"))
-    subprocess.run(["bash", str(playbook / "scripts" / "init-project.sh"), str(project), "quant-finance"],
-                   check=True, capture_output=True, stdin=subprocess.DEVNULL)
+    run_init(project, "quant-finance", playbook=playbook)
     subprocess.run(["git", "init", "-q"], cwd=project, check=True)
     return project
 

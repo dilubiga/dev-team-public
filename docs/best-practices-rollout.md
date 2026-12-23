@@ -206,9 +206,22 @@ Preuve : `docs/demos/phase6.md` (`agent-playbook/scripts/demos/phase6.py`, 6 app
 - **Régression de la phase 4 trouvée et corrigée** : dans la sandbox, les chemins protégés (`.npmrc`, `.mcp.json`, `.bashrc`…) apparaissent comme des fichiers non suivis, le temps de la commande. `git add -N .` et `git add -A` échouent dessus, ce qui privait `/execute` du diff à relire. `worktree_handoff.py` n'ajoute plus que de vrais fichiers (`review`, `collect`).
 
 ### Phase 7 — Headless et observabilité
-- [ ] Un run headless de démo produit une ligne de log
-- [ ] Rapport par modèle produit
-- [ ] Code de sortie correct
+Preuve : `docs/demos/phase7.md` (`agent-playbook/scripts/demos/phase7.py`, 4 appels haiku sur un projet généré, 0,0208 $, Linux).
+- [x] Un run headless de démo produit une ligne de log (`logs/headless.jsonl`)
+- [x] Rapport par modèle et par rôle produit, sous-agent `qa-reviewer` inclus
+- [x] Code de sortie correct : 0 (fini), 3 (commande interdite), 1 (limite de tours). Le 4 (mauvais modèle) et le délai dépassé ne sont pas déclenchés en direct ; le 4 est couvert par un test unitaire.
+- [x] En plus : run haiku avec `CLAUDE_EXPECTED_MODEL=opus` → la sentinelle avertit une fois, sans boucle
+
+#### Choix
+| Sujet | Décision |
+|---|---|
+| Événements de la sentinelle | `Stop` et `PostToolUse` comme demandé, plus `SubagentStop` : sans lui, pas de rapport par rôle. |
+| Modèle attendu | Session principale : `CLAUDE_EXPECTED_MODEL` (sinon, simple journal). Sous-agent : le `model:` de son fichier, car un `qa-reviewer` haiku est normal dans une session opus. |
+| Alias ou identifiant | `opus` accepte tous les opus. Pour repérer un retour vers un opus **plus ancien** (ton cas « cryptanalyse »), il faut l'identifiant complet. |
+| `PostToolUse` | Avertit une fois par session, rôle et modèle ; l'exit 2 n'annule pas l'outil déjà exécuté. |
+| `run_headless.py` | Impose aussi `--strict-mcp-config` (phase 5) et refuse `bypassPermissions`. Le prompt n'est journalisé que sous forme d'empreinte. |
+| Règles `deny Write(...)` | Retirées du template (22), **la doc gagne** : Claude Code avertit à chaque démarrage qu'elles sont sans effet et que `Edit(...)` couvre tous les outils d'écriture. Vérifié en direct sans hooks : Write reste refusé sur `tests/golden/`, `.npmrc` et `.github/workflows/`, et un fichier ordinaire passe. |
+| Journaux | Hors git : `.claude/.gitignore` (nouveau, déployé) et `logs/.gitignore`. |
 
 ### Phase 8 — Banc « model swap »
 - [ ] Tableau markdown dans `docs/`
@@ -224,11 +237,12 @@ Preuve : `docs/demos/phase6.md` (`agent-playbook/scripts/demos/phase6.py`, 6 app
 ## Ce que je n'ai pas pu vérifier
 *(complété au fil des phases)*
 
-- **Exécution sous Windows** : la démo de la phase 2 est **passée sur le poste Windows** le 2026-12-23 (9/9, 4 appels haiku, 0,0272 $, Python 3.12), une fois `python` ajouté au PATH (seul `py` existait). `python`, `$CLAUDE_PROJECT_DIR` et `|| exit 2` y fonctionnent. Restent à lancer sous Windows : `demos/phase3.py`, `phase4.py` et `phase5.py`. En particulier, le comportement de `sandbox.enabled: true` sous Windows natif n'est pas documenté : on attend au pire un avertissement (`failIfUnavailable: false`), à confirmer.
+- **Exécution sous Windows** : la démo de la phase 2 est **passée sur le poste Windows** le 2026-12-23 (9/9, 4 appels haiku, 0,0272 $, Python 3.12), une fois `python` ajouté au PATH (seul `py` existait). `python`, `$CLAUDE_PROJECT_DIR` et `|| exit 2` y fonctionnent. Restent à lancer sous Windows : `demos/phase3.py` à `phase7.py`. En particulier, le comportement de `sandbox.enabled: true` sous Windows natif n'est pas documenté : on attend au pire un avertissement (`failIfUnavailable: false`), à confirmer.
 - **Hooks de projet en dossier « trusted »** (phase 2) : les démos passent les hooks par `--settings`, parce que le classifieur m'a refusé de marquer un dossier comme trusted. Le chemin normal (`.claude/settings.json` d'un projet trusted) n'a pas été exécuté.
 - **Hooks de frontmatter** (`guard_bash.py --role …`) : couverts par 112 tests unitaires, pas par un run d'agent réel (même raison : trust).
 - **Bash d'un sous-agent isolé en headless** : risque levé en phase 4. Avec le template actuel, un sous-agent `isolation: worktree` lance `pwd`, `run_pytest -q tests` (38 tests verts) et `git rev-parse` sans refus, avec et sans sandbox (run manuel, 2 appels, 0,011 $). Le refus vu dans la démo de la phase 3 se reproduit toujours avec les réglages de cette démo ; sa cause exacte n'est pas identifiée.
 - **`/execute` de bout en bout sous sandbox** (phases 4 et 6) : `review` et `git commit` y sont vérifiés en direct, mais pas `worktree_handoff.py collect` (qui supprime un worktree) ni un ticket complet.
 - **Limite du manifeste** (phase 6) : un humain ou un script hors session peut refaire le manifeste et committer. `/verify` ne le verra pas ; la revue du diff `tests/golden/` reste nécessaire.
 - **SWE réel en worktree** : démontré avec un sous-agent haiku de démo, pas avec le vrai `software-engineer` (opus) sur un ticket complet, pour ne pas dépenser hors budget.
-- **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $), démo phase 3 (0,118 $ : 0,0017 + 0,0534 + 0,0059 de mise au point, puis 0,0567 pour le log). Phases 4–5 : démos 0,0237 $ + 0,0266 $, plus la mise au point (≈ 0,15 $). Phase 6 : ≈ 0,08 $, mise au point comprise. Les 5 $ des phases 7–8 sont intacts.
+- **Vraie bascule de modèle** (phase 7) : la sentinelle a été testée en lançant haiku quand opus était attendu, pas sur une bascule automatique de Claude Code, que je ne sais pas provoquer.
+- **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $), démo phase 3 (0,118 $ : 0,0017 + 0,0534 + 0,0059 de mise au point, puis 0,0567 pour le log). Phases 4–5 : démos 0,0237 $ + 0,0266 $, plus la mise au point (≈ 0,15 $). Phase 6 : ≈ 0,08 $, mise au point comprise. Budget des phases 7–8 : voir la phase 8.

@@ -259,4 +259,4 @@ def test_settings_template_denies_file_tool_writes_to_config() -> None:
 
     deny = json.loads((HOOKS_DIR.parent / "templates" / "settings.json.template").read_text())["permissions"]["deny"]
     for glob in AGENT_CONFIG_GLOBS:
-        assert f"Edit(./{glob})" in deny and f"Write(./{glob})" in deny
+        assert f"Edit(./{glob})" in deny  # Edit rules cover every file-editing tool, Write included

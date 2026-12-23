@@ -1,0 +1,6 @@
+settings.local.json
+model-log.jsonl
+handoff/
+review/
+worktrees/
+__pycache__/

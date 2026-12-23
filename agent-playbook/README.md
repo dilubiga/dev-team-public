@@ -436,6 +436,8 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 | **Team permissions** | `.claude/settings.json` (from `templates/settings.json.template`) | Applies to everyone in the project, human included: routine toolchain allowed; push / `rm` / `gh` / `az` / installs ask first; force-push, hard reset, `--no-verify` and secret files (`.env`, keys, `~/.ssh`, cloud, npm, GitHub and git credentials) denied. |
 | **Sandbox** (macOS, Linux, WSL2) | `sandbox` in the same file | Bash can only write inside the project and can't read those credentials, whatever the program. **Not available on native Windows**, where the layers above are all you have. |
 | **Pre-commit verdict** | `/verify` (`scripts/verify.py`) | One OK/KO from ruff, mypy, pytest and the oracle manifest. `/execute` runs it before offering a commit. Only a human can accept an oracle change (`--write-manifest`). |
+| **Model sentinel** | `hooks/model_sentinel.py` (PostToolUse, Stop, SubagentStop) | Logs the model of every turn in `.claude/model-log.jsonl` and warns when it is not the expected one. Subagents are compared with their `model:`; the main session with `CLAUDE_EXPECTED_MODEL`, to set in the `env` block of `.claude/settings.local.json`. Use a full model ID to catch a fallback to an older version. Read the log with `scripts/model_report.py`. |
+| **Unattended runs** | `scripts/run_headless.py` | `claude -p` with mandatory turn and dollar limits, an explicit permission mode, one line per run in `logs/headless.jsonl`, and an exit code: 1 error, 3 blocked, 4 wrong model. |
 | **Environment hook** | `hooks/load_env.py` (SessionStart) | Loads `.claude/env.sh` into every Bash command, so agents call `tracker_*` and `run_pytest` plainly and allow rules can match them. |
 
 **Guard hook policy:**
@@ -532,7 +534,7 @@ The **per-project** `.claude/` layout that Claude Code actually reads:
     ├── project.env                    ← GitHub-project IDs + skills path (per-project)
     ├── PORTING.md                     ← Per-project setup checklist
     ├── settings.json                  ← Team permission policy (commit it)
-    ├── hooks/                         ← guard_bash.py (per agent), guard_oracle.py, trim_output.py, stop_pytest.py
+    ├── hooks/                         ← guard_bash.py (per agent), guard_oracle.py, trim_output.py, stop_pytest.py, model_sentinel.py
     └── copilot-instructions.md
 ```
 

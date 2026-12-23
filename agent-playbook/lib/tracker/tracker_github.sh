@@ -226,6 +226,7 @@ tracker_github_list_issues() {
         labels+=("$plbl")
     fi
 
+    # shellcheck disable=SC2054  # comma list is gh's --json field syntax, not array separators
     local args=(--repo "$repo" --json number,title,labels,state)
     if (( ${#labels[@]} > 0 )); then
         local IFS=,; args+=(--label "${labels[*]}")

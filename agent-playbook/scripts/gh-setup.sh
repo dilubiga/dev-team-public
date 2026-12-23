@@ -120,6 +120,7 @@ for p in data.get('projects', []):
         PROJECT_ID=$(echo "${EXISTING}" | cut -d' ' -f2)
         skip "Project '${PROJECT_TITLE}' already exists (#${PROJECT_NUMBER})"
     else
+        # shellcheck disable=SC2034  # URL is captured for parity with the --format json path; creation is the side effect
         PROJECT_URL=$(gh project create --owner "${OWNER}" --title "${PROJECT_TITLE}" --format json \
             | "${PY}" -c "import sys,json; d=json.load(sys.stdin); print(d.get('url',''))" 2>/dev/null || \
             gh project create --owner "${OWNER}" --title "${PROJECT_TITLE}" 2>&1 | grep -oP 'https://\S+' | head -1 || true)

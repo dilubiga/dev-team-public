@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: the job only reads the repository. A compromised test
+# dependency gets a read-only token, and no secret is exposed to this workflow.
+permissions:
+  contents: read
+
+jobs:
+  playbook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: agent-playbook
+    steps:
+      # Actions are pinned by tag. Run `python agent-playbook/scripts/pin_actions.py` from a machine
+      # with GitHub access to pin them by commit SHA (a moved tag cannot then inject code).
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # do not leave the token in .git/config for later steps
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Supply-chain scan (worm indicators, persistence vectors)
+        run: python scripts/ioc_scan.py ..
+
+      - name: Install test tools (pinned, hash-checked, wheels only)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bats shellcheck
+          python -m pip install --quiet --require-hashes --only-binary :all: -r requirements-ci.txt
+
+      - name: Generated prompts are in sync with _body/
+        run: make check
+
+      - name: Lint (shellcheck + ruff)
+        run: make lint
+
+      - name: Tests (bats + pytest)
+        run: make test

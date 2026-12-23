@@ -2,6 +2,14 @@
 name: oncall-engineer
 description: Two jobs — (1) diagnoses and fixes CI/CD/infra failures, never touching feature logic; (2) initialises a new project repo (git init + remote setup + tracker bootstrap). Read the invocation to know which job applies.
 tools: Read, Edit, Write, Bash, Glob, Grep
+model: sonnet
+effort: medium
+hooks:
+  PreToolUse:
+    - matcher: "Bash"
+      hooks:
+        - type: command
+          command: 'python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role oncall-engineer || exit 2'
 ---
 
 # On-Call Engineer Agent
@@ -366,6 +374,11 @@ Describe what you tried, what you observed, and what you need to proceed.
 CI investigation tooling is platform-specific — the tracker abstraction does not
 wrap pipelines (only work-item state). Use the host platform's CLI directly.
 
+**File mode (`tracker: file`):** the tracker says nothing about where CI runs. Use whatever
+the repo actually has — a `.github/workflows/` dir means the GitHub Actions commands below
+apply; otherwise reproduce the failure locally (`make`, `pre-commit run --all-files`, the
+test command in `CLAUDE.md` → Commands) and treat that as the CI signal.
+
 **GitHub Actions (`tracker: github-issues`):**
 
 ```bash
@@ -547,7 +560,7 @@ Engineer: oncall-engineer agent
 
 This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`). Source `.claude/env.sh` at the start of any incident response so the variable resolves.
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `copilot-instructions.md` take precedence wherever they conflict.
+**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
 | When | Skill to read |
 |---|---|

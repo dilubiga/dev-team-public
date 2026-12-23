@@ -70,9 +70,8 @@ table above.
 | `# Project: [PROJECT_NAME]` | Your project's name |
 | `## Overview` | 2-3 sentences: what the project does, who uses it, what it produces |
 | `## Tech Stack` | Languages, frameworks, key libraries with versions |
-| `## Skills Path` | Informational — `env.sh` auto-detects the [obra/superpowers](https://github.com/obra/superpowers) skills directory. Override only by setting `SUPERPOWERS_SKILLS_DIR` in `.claude/project.env`. See `PORTING.md` §4e for install instructions. |
 | `## Architecture` | Key directories and their purpose |
-| `## Entry Points` | How to run the project, run tests, lint, format |
+| `## Commands` | How to run the project, run tests, lint, format (pre-filled with the `${PYTEST}` / `${RUFF}` defaults) |
 | `## QA Standards` | Auto-injected from one of the four QA standard templates if `init-project.sh` created CLAUDE.md fresh; otherwise paste from `.claude/templates/qa-standards/<template>.md` |
 | `### Batch Size` (`batch_size:`) | How many tasks `/execute` processes per batch; default `2` |
 | `### Task Tracker` (`tracker:`) | `file` (default), `github-issues`, or `azure-boards` (verbs implemented; not yet bootstrappable end-to-end via `init-project.sh`) |
@@ -80,8 +79,9 @@ table above.
 | `<!-- project: [OWNER]/N -->` and `<!-- repo: [OWNER]/[REPO_NAME] -->` | Replace `[OWNER]`, `N`, `[REPO_NAME]` with real values once known (init-project.sh does this for you in `--github` mode) |
 | `### Azure DevOps Project` block (`azdo_org`, `azdo_project`, `azdo_repo`, optional `azdo_area_path` / `azdo_iteration_path` / `azdo_work_item_type`) | Only fill in when using `azure-boards` mode. The org/project/repo must already exist in ADO. |
 | `### Agent Variant` (`agent_variant:`) | `file`, `github`, or `azure` — must match the tracker mode above |
-| `## Domain-Specific Rules` | Any project-specific constraints beyond `copilot-instructions.md` |
-| `## Dependencies Between Tasks` | Optional inter-task ordering notes |
+| `## Non-obvious Conventions` | Project-specific constraints beyond `.claude/rules/`, and optional inter-task ordering notes |
+
+The superpowers skills path is auto-detected by `env.sh` (override with `SUPERPOWERS_SKILLS_DIR` in `.claude/project.env`; install steps in `PORTING.md` §4e). Explanations of every config key: `PORTING.md` §3a.
 
 ---
 
@@ -325,11 +325,13 @@ After filling everything in, run from the project root:
 ```bash
 source .claude/env.sh
 check_toolchain && echo "toolchain OK"
-echo "GH_OWNER=${GH_OWNER}, GH_REPO=${GH_REPO}, GH_PROJECT_NUMBER=${GH_PROJECT_NUMBER}"
-echo "GH_PROJECT_ID=${GH_PROJECT_ID}"
+if [[ "${TRACKER_BACKEND}" == github-issues ]]; then
+  echo "GH_OWNER=${GH_OWNER}, GH_REPO=${GH_REPO}, GH_PROJECT_NUMBER=${GH_PROJECT_NUMBER}"
+  echo "GH_PROJECT_ID=${GH_PROJECT_ID}"
+fi
 ls "${SUPERPOWERS_SKILLS_DIR}" | head
 ```
 
-You should see all four GH values populated, `toolchain OK`, and a list of
-skill directories. If any line errors out, return to the table above and
+You should see `toolchain OK`, a list of skill directories, and — in
+github-issues mode only — all four GH values populated. If any line errors out, return to the table above and
 fill in what's missing — do not run `/execute` until it passes.

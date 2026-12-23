@@ -28,6 +28,8 @@ BODY_DIR="${PLAYBOOK_ROOT}/agents/_body"
 SKILLS_DIR="${PLAYBOOK_ROOT}/skills-inlined"
 AGENTS_OUT="${PLAYBOOK_ROOT}/agents"
 CHATMODES_OUT="${PLAYBOOK_ROOT}/chatmodes"
+RULES_DIR="${PLAYBOOK_ROOT}/rules"
+COPILOT_OUT="${PLAYBOOK_ROOT}"   # copilot-instructions.md + copilot/instructions/
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -35,6 +37,8 @@ while [[ $# -gt 0 ]]; do
         --skills-dir)    SKILLS_DIR="$2"; shift 2 ;;
         --agents-out)    AGENTS_OUT="$2"; shift 2 ;;
         --chatmodes-out) CHATMODES_OUT="$2"; shift 2 ;;
+        --rules-dir)     RULES_DIR="$2"; shift 2 ;;
+        --copilot-out)   COPILOT_OUT="$2"; shift 2 ;;
         *) echo "Unknown arg: $1" >&2; exit 2 ;;
     esac
 done
@@ -52,17 +56,64 @@ declare -A CLAUDE_DESCRIPTION=(
     [technical-writer]="Produces reference / theory / user-facing documentation for every implemented feature that warrants it. Runs after PM acceptance, before the issue is fully closed. Writes to _docs/ — uses LaTeX-friendly Markdown when the feature involves domain math."
     [oncall-engineer]="Two jobs — (1) diagnoses and fixes CI/CD/infra failures, never touching feature logic; (2) initialises a new project repo (git init + remote setup + tracker bootstrap). Read the invocation to know which job applies."
     [refactoring-reviewer]="Reviews existing code against the project's coding standards and produces a prioritized refactoring plan. Never changes code directly — produces a structured report that feeds into the normal PM→SWE→QA pipeline as a set of refactoring tasks."
+    [qa-reviewer]="Read-only reviewer of an implemented diff (bugs, numerical issues, edge cases, missing tests). No style remarks. Cannot write files or run commands. Returns its findings as its final message for the orchestrator to post."
     [sample]="Sample agent used only by the build-prompts.sh test suite."
 )
 
 declare -A CLAUDE_TOOLS=(
     [product-manager]="Read, Edit, Write, Glob, Grep, Bash"
     [software-engineer]="Read, Edit, Write, Bash, Glob, Grep"
-    [tester]="Read, Edit, Write, Bash, Glob, Grep"
+    # Tester writes tests from the spec (Write/Edit confined to test files by
+    # guard_write_scope.py) and gives the verdict. Never touches source code.
+    [tester]="Read, Write, Edit, Bash, Glob, Grep"
+    # QA reviewer reads only: no Write, no Edit, no Bash (cannot execute anything).
+    [qa-reviewer]="Read, Grep, Glob"
     [technical-writer]="Read, Edit, Write, Glob, Grep, Bash"
     [oncall-engineer]="Read, Edit, Write, Bash, Glob, Grep"
-    [refactoring-reviewer]="Read, Edit, Write, Bash, Glob, Grep"
+    # Reviewer creates new report/task files but never edits existing code: no Edit.
+    [refactoring-reviewer]="Read, Write, Bash, Glob, Grep"
     [sample]="Read, Bash"
+)
+
+# Model per role (Claude Code alias), always explicit: "inherit" made cost and
+# quality depend on whoever launched the session. Rationale per role in
+# docs/best-practices-rollout.md (Phase 3).
+declare -A CLAUDE_MODEL=(
+    [product-manager]="opus"
+    [software-engineer]="opus"
+    [tester]="sonnet"
+    [qa-reviewer]="haiku"
+    [technical-writer]="sonnet"
+    [oncall-engineer]="sonnet"
+    [refactoring-reviewer]="opus"
+    [sample]="sonnet"
+)
+
+# Effort per role (frontmatter `effort:` — low, medium, high, xhigh, max).
+# Replaces "think hard"-style wording in prompts: the reasoning budget is a
+# setting, not a phrase. Overridden by CLAUDE_CODE_EFFORT_LEVEL if set.
+declare -A CLAUDE_EFFORT=(
+    [product-manager]="high"
+    [software-engineer]="high"
+    [tester]="high"
+    [qa-reviewer]="low"
+    [technical-writer]="medium"
+    [oncall-engineer]="medium"
+    [refactoring-reviewer]="high"
+    [sample]="low"
+)
+
+# Isolation per role (frontmatter `isolation:`). The SWE edits code in its own
+# git worktree; scripts/worktree_handoff.py brings the diff back (see /execute).
+# Needs `worktree.baseRef: "head"` in settings.json, otherwise the worktree
+# starts from the default branch instead of the current branch.
+declare -A CLAUDE_ISOLATION=(
+    [software-engineer]="worktree"
+)
+
+# Extra PreToolUse guards on Write|Edit, per role: allowed path globs.
+declare -A CLAUDE_WRITE_SCOPE=(
+    [tester]="tests/** **/test_*.py **/*_test.py **/conftest.py"
 )
 
 # Copilot tools are passed as a JSON-like inline array in YAML.
@@ -70,10 +121,11 @@ declare -A CLAUDE_TOOLS=(
 declare -A COPILOT_TOOLS=(
     [product-manager]="['codebase', 'editFiles', 'search', 'terminal', 'runCommands']"
     [software-engineer]="['codebase', 'editFiles', 'search', 'terminal', 'runCommands']"
-    [tester]="['codebase', 'search', 'terminal', 'runCommands']"
+    [tester]="['codebase', 'editFiles', 'search', 'terminal', 'runCommands']"
     [technical-writer]="['codebase', 'editFiles', 'search', 'terminal']"
     [oncall-engineer]="['codebase', 'editFiles', 'search', 'terminal', 'runCommands']"
     [refactoring-reviewer]="['codebase', 'search', 'terminal']"
+    [qa-reviewer]="['codebase', 'search']"
     [sample]="['codebase', 'terminal']"
 )
 
@@ -120,11 +172,43 @@ emit_claude_wrapper() {
     local role="$1" body_file="$2" out="$3"
     local desc="${CLAUDE_DESCRIPTION[${role}]:-Agent: ${role}}"
     local tools="${CLAUDE_TOOLS[${role}]:-Read, Bash}"
+    local model="${CLAUDE_MODEL[${role}]:-inherit}"
     {
         echo "---"
         echo "name: ${role}"
         echo "description: ${desc}"
         echo "tools: ${tools}"
+        echo "model: ${model}"
+        echo "effort: ${CLAUDE_EFFORT[${role}]:-medium}"
+        if [[ -n "${CLAUDE_ISOLATION[${role}]:-}" ]]; then
+            echo "isolation: ${CLAUDE_ISOLATION[${role}]}"
+        fi
+        local scope="${CLAUDE_WRITE_SCOPE[${role}]:-}"
+        if [[ "${tools}" == *Bash* || -n "${scope}" ]]; then
+            echo "hooks:"
+            echo "  PreToolUse:"
+        fi
+        if [[ "${tools}" == *Bash* ]]; then
+            # Per-agent Bash guard (hooks/guard_bash.py). The role decides the
+            # policy: e.g. only oncall-engineer may call gh/az directly or push.
+            # `|| exit 2` keeps it fail-closed: no Python means Bash is blocked
+            # (a missing interpreter would otherwise be a non-blocking error).
+            echo "    - matcher: \"Bash\""
+            echo "      hooks:"
+            echo "        - type: command"
+            echo "          command: 'python \"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py\" --role ${role} || exit 2'"
+        fi
+        if [[ -n "${scope}" ]]; then
+            # Write/Edit confined to the role's globs (hooks/guard_write_scope.py).
+            # read -a splits on spaces without glob expansion (tests/** must stay literal).
+            local glob args="" globs=()
+            read -r -a globs <<< "${scope}"
+            for glob in "${globs[@]}"; do args+=" --allow '${glob}'"; done
+            echo "    - matcher: \"Write|Edit\""
+            echo "      hooks:"
+            echo "        - type: command"
+            echo "          command: \"python \\\"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_write_scope.py\\\"${args} || exit 2\""
+        fi
         echo "---"
         echo
         cat "${body_file}"
@@ -156,3 +240,55 @@ for body in "${BODY_DIR}"/*.body.md; do
 done
 
 echo "build-prompts: assembled ${count} role(s) → ${AGENTS_OUT} + ${CHATMODES_OUT}"
+
+# ── Rules → Copilot instructions ─────────────────────────────────────────────
+# rules/<name>.md is the single source of the coding standards. Claude Code
+# reads it as .claude/rules/<name>.md (frontmatter `paths:` scopes it). Copilot
+# gets the same text twice: path-scoped .instructions.md files (applyTo), and
+# one global copilot-instructions.md concatenating every rule.
+
+# Print a rule's body (everything after a leading --- frontmatter block).
+rule_body() {
+    awk 'NR==1 && $0=="---" {fm=1; next} fm && $0=="---" {fm=0; next} !fm' "$1" \
+        | awk 'NF {found=1} found'   # drop leading blank lines
+}
+
+# Print a rule's paths as a comma-separated applyTo value ("**" if none).
+rule_apply_to() {
+    local globs
+    globs="$(awk 'NR==1 && $0=="---" {fm=1; next} fm && $0=="---" {exit}
+                  fm && /^[[:space:]]*-[[:space:]]*/ {
+                      sub(/^[[:space:]]*-[[:space:]]*/, ""); gsub(/"/, ""); print }' "$1" \
+             | paste -sd, -)"
+    echo "${globs:-**}"
+}
+
+if [[ -d "${RULES_DIR}" ]]; then
+    mkdir -p "${COPILOT_OUT}/copilot/instructions"
+    rules_count=0
+    {
+        echo "---"
+        echo "applyTo: '**'"
+        echo "---"
+        echo
+        echo "<!-- GENERATED by scripts/build-prompts.sh from rules/*.md — edit the rules, not this file. -->"
+        echo
+        echo "# Copilot Instructions (applies globally)"
+        for rule in "${RULES_DIR}"/*.md; do
+            echo
+            rule_body "${rule}"
+        done
+    } > "${COPILOT_OUT}/copilot-instructions.md"
+    for rule in "${RULES_DIR}"/*.md; do
+        name="$(basename "${rule}" .md)"
+        {
+            echo "---"
+            echo "applyTo: '$(rule_apply_to "${rule}")'"
+            echo "---"
+            echo
+            rule_body "${rule}"
+        } > "${COPILOT_OUT}/copilot/instructions/${name}.instructions.md"
+        rules_count=$((rules_count + 1))
+    done
+    echo "build-prompts: ${rules_count} rule(s) → copilot-instructions.md + copilot/instructions/"
+fi

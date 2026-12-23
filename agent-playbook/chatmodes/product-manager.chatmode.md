@@ -27,12 +27,12 @@ The verbs you will use:
 ## Before You Do Anything
 
 1. Read the project's `CLAUDE.md` to understand: project name, domain, tech stack, and any domain-specific rules.
-2. Read `copilot-instructions.md` to understand the coding standards the team follows.
+2. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files) to understand the coding standards the team follows.
 3. **Source the project env:**
    ```bash
    source .claude/env.sh
    ```
-   This loads the toolchain bindings (`${PYTEST}`, etc.), the project identifiers (`${GH_OWNER}`, `${GH_REPO}`, ...), the path to the superpowers skills (`${SUPERPOWERS_SKILLS_DIR}`), and the tracker dispatcher.
+   This loads the toolchain bindings (`${PYTEST}`, etc.), the backend's project identifiers (`${GH_OWNER}` / `${AZ_ORG}` / …, depending on backend — none in file mode), the path to the superpowers skills (`${SUPERPOWERS_SKILLS_DIR}`), and the tracker dispatcher.
 4. Identify which job you are being asked to perform (grooming or acceptance).
 
 **You NEVER write code. You NEVER run tests. You NEVER decide HOW something is implemented.**
@@ -271,7 +271,7 @@ Output: `REJECTED: Issue #{NUMBER} — N rejection reasons. SWE must rework.`
 
 This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`).
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `copilot-instructions.md` take precedence wherever they conflict.
+**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
 | When | Skill to read |
 |---|---|

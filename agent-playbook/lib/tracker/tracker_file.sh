@@ -399,6 +399,7 @@ tracker_file_close_issue() {
     if [[ -n "${F[comment]:-}" ]]; then
         tracker_file_comment_issue --id "${F[id]}" --body "${F[comment]}" || return $?
     fi
+    # shellcheck disable=SC1010  # 'done' is a state name here, not the loop keyword
     tracker_file_transition --id "${F[id]}" --to-state done
 }
 

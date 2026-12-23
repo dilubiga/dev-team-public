@@ -1,0 +1,8 @@
+# Test and lint tools for CI and `make test`. Compile the pinned, hashed lock with:
+#   uv pip compile requirements-ci.in --generate-hashes --exclude-newer "7 days" \
+#       --python-version 3.12 -o requirements-ci.txt
+# The 7-day cooldown skips versions published in the last week: compromised
+# releases are usually caught and pulled within days.
+pytest
+ruff
+pyyaml

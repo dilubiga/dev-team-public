@@ -1,0 +1,237 @@
+"""Shared helpers for the agent team's hooks (stdlib only, Python 3.10+).
+
+Hooks are plain Python scripts so they run the same way on Windows, macOS and
+Linux: ``python "$CLAUDE_PROJECT_DIR/.claude/hooks/<hook>.py"``. Each one
+imports this module from its own directory.
+
+Payload shapes were captured from Claude Code 2.1.346 and are kept as test
+fixtures in ``hooks/tests/payloads/``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import sys
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Any, Literal
+
+Decision = Literal["deny", "ask"]
+
+# Words that run the next word as a command: `sudo gh …`, `env X=1 az …`.
+COMMAND_PREFIXES = frozenset({"sudo", "env", "command", "exec", "time", "nohup", "nice", "builtin", "xargs"})
+SHELLS = frozenset({"bash", "sh", "zsh", "dash"})
+SEPARATORS = frozenset({";", "&&", "||", "|", "&", "(", ")", "\n", "|&", ";;"})
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+HEREDOC_START = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+REDIRECT = re.compile(r"^(?:[0-9]*|&)>>?\|?(.*)$")  # >f  >>f  2>f  &>f  (target may be the next word)
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """A blocking or confirming decision for one tool call."""
+
+    decision: Decision
+    reason: str
+
+
+class UnparseableCommand(ValueError):
+    """The command could not be tokenized (unbalanced quotes, etc.)."""
+
+
+# ── Payload I/O ──────────────────────────────────────────────────────────────
+def read_payload() -> dict[str, Any]:
+    """Read the hook payload from stdin. Exits 2 (block) on malformed input."""
+    try:
+        payload = json.load(sys.stdin)
+    except json.JSONDecodeError as exc:
+        print(f"hook: malformed hook input ({exc}); blocking to be safe.", file=sys.stderr)
+        sys.exit(2)
+    if not isinstance(payload, dict):
+        print("hook: hook input is not a JSON object; blocking to be safe.", file=sys.stderr)
+        sys.exit(2)
+    return payload
+
+
+def project_dir(payload: dict[str, Any]) -> Path:
+    """The project root: $CLAUDE_PROJECT_DIR, else the payload's cwd."""
+    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd()).resolve()
+
+
+def emit_pretooluse(verdict: Verdict, tag: str) -> None:
+    """Print a PreToolUse permission decision (deny / ask) with its reason."""
+    json.dump(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": verdict.decision,
+                "permissionDecisionReason": f"[{tag}] {verdict.reason}",
+            }
+        },
+        sys.stdout,
+    )
+
+
+# ── Shell parsing ────────────────────────────────────────────────────────────
+def strip_heredocs(command: str) -> str:
+    """Drop heredoc bodies: they are data (issue bodies, reports), not commands."""
+    out: list[str] = []
+    delimiter: str | None = None
+    for line in command.split("\n"):
+        if delimiter is not None:
+            if line.strip() == delimiter:
+                delimiter = None
+            continue
+        out.append(line)
+        match = HEREDOC_START.search(line)
+        if match:
+            delimiter = match.group(2)
+    return "\n".join(out)
+
+
+def tokenize(command: str) -> list[str]:
+    """Split a shell command into words and control operators.
+
+    Raises:
+        UnparseableCommand: On unbalanced quotes and similar errors.
+    """
+    text = strip_heredocs(command).replace("`", " ; ").replace("$(", " ( ")
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()\n")
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    try:
+        return list(lexer)
+    except ValueError as exc:
+        raise UnparseableCommand(str(exc)) from exc
+
+
+def segments(tokens: Iterable[str]) -> Iterator[list[str]]:
+    """Yield simple commands, split on control operators."""
+    current: list[str] = []
+    for tok in tokens:
+        if tok in SEPARATORS or set(tok) <= set(";&|()\n"):
+            if current:
+                yield current
+            current = []
+        else:
+            current.append(tok)
+    if current:
+        yield current
+
+
+def program(word: str) -> str:
+    """Normalise `/usr/bin/gh`, `gh.exe`, `az.cmd` to the bare program name."""
+    name = word.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    for suffix in (".exe", ".cmd", ".bat"):
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+def strip_prefixes(words: list[str]) -> list[str]:
+    """Skip env assignments and wrapper commands to reach the real program."""
+    i = 0
+    while i < len(words):
+        word = words[i]
+        if ASSIGNMENT.match(word):
+            i += 1
+        elif program(word) in COMMAND_PREFIXES:
+            i += 1
+            while i < len(words) and words[i].startswith("-"):
+                i += 1  # wrapper flags, e.g. `sudo -E`, `xargs -0`
+        else:
+            break
+    return words[i:]
+
+
+def simple_commands(command: str, depth: int = 0) -> Iterator[list[str]]:
+    """Yield every simple command (program first), recursing into `bash -c '…'`.
+
+    Raises:
+        UnparseableCommand: If any level cannot be tokenized.
+    """
+    for seg in segments(tokenize(command)):
+        words = strip_prefixes(seg)
+        if not words:
+            continue
+        args = words[1:]
+        if program(words[0]) in SHELLS and "-c" in args and depth < 3:
+            idx = args.index("-c")
+            if idx + 1 < len(args):
+                yield from simple_commands(args[idx + 1], depth + 1)
+                continue
+        yield words
+
+
+def split_redirects(args: list[str]) -> tuple[list[str], list[str]]:
+    """Separate output-redirection targets from ordinary arguments.
+
+    Returns:
+        (arguments without redirections, redirection target paths)
+    """
+    plain: list[str] = []
+    targets: list[str] = []
+    i = 0
+    while i < len(args):
+        match = REDIRECT.match(args[i])
+        if match and args[i] not in ("-", "--"):
+            target = match.group(1)
+            if not target and i + 1 < len(args):
+                i += 1
+                target = args[i]
+            if target and not target.startswith("&"):  # 2>&1 is not a file
+                targets.append(target)
+        else:
+            plain.append(args[i])
+        i += 1
+    return plain, targets
+
+
+# ── Paths and globs ──────────────────────────────────────────────────────────
+def glob_to_regex(pattern: str) -> re.Pattern[str]:
+    """Translate a gitignore-style glob (`**`, `*`, `?`) to an anchored regex."""
+    out = ""
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out += "(?:.*/)?"
+            i += 3
+        elif pattern.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif pattern[i] == "*":
+            out += "[^/]*"
+            i += 1
+        elif pattern[i] == "?":
+            out += "[^/]"
+            i += 1
+        else:
+            out += re.escape(pattern[i])
+            i += 1
+    return re.compile(f"^{out}$")
+
+
+def static_prefix(pattern: str) -> str:
+    """The directory part of a glob before its first wildcard (`tests/golden/**` → `tests/golden`)."""
+    parts = []
+    for part in PurePosixPath(pattern).parts:
+        if any(c in part for c in "*?["):
+            break
+        parts.append(part)
+    return "/".join(parts)
+
+
+def relative_to_project(path: str, root: Path, cwd: Path) -> str | None:
+    """Return `path` as a POSIX path relative to `root`, or None if outside it."""
+    expanded = os.path.expanduser(os.path.expandvars(path))
+    candidate = Path(expanded) if os.path.isabs(expanded) else cwd / expanded
+    try:
+        rel = Path(os.path.normpath(candidate)).relative_to(root)
+    except ValueError:
+        return None
+    return rel.as_posix() if str(rel) != "." else "."

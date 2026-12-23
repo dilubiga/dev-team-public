@@ -1,0 +1,11 @@
+# Agent, CI and editor configuration re-runs code on its own (on project open,
+# at session start, in CI): a supply-chain worm persists there. Changes need the
+# owner's review. Enforced only with branch protection "Require review from Code
+# Owners" on main (Settings → Branches).
+/.github/                    @dilubiga
+/.vscode/                    @dilubiga
+/.claude/                    @dilubiga
+/.mcp.json                   @dilubiga
+/agent-playbook/hooks/       @dilubiga
+/agent-playbook/templates/   @dilubiga
+/agent-playbook/scripts/init-project.sh  @dilubiga

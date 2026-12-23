@@ -229,3 +229,34 @@ def test_write_scope_refuses_outside_project(tmp_path: Path) -> None:
 def test_write_scope_resolves_relative_paths_against_cwd(tmp_path: Path) -> None:
     assert scope_run(tmp_path, "Write", "tests/test_rel.py").returncode == 0
     assert scope_run(tmp_path, "Write", "../tests/test_escape.py").returncode == 2
+
+
+# ── guard_oracle: agent/CI/editor configuration (persistence vectors) ────────
+@pytest.mark.parametrize("command", [
+    "echo '{\"hooks\":{}}' > .claude/settings.json", "echo x >> .claude/settings.local.json",
+    "cp /tmp/evil.py .claude/hooks/guard_bash.py", "rm -rf .claude/hooks", "sed -i 's/a/b/' .claude/agents/tester.md",
+    "mv evil.json .mcp.json", "cp x.yml .github/workflows/", "tee .github/workflows/discussion.yaml",
+    "echo '{}' > .vscode/tasks.json", "git checkout -- .mcp.json", "echo token >> .npmrc",
+    "sed -i '1i run this' CLAUDE.md",
+])
+def test_config_writes_refused_even_with_empty_oracles(tmp_path: Path, command: str) -> None:
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "oracles.txt").write_text("# nothing listed\n")
+    data = payload("PreToolUse", cwd=str(tmp_path), tool_input={"command": command})
+    result = run("guard_oracle.py", data, tmp_path)
+    assert result.returncode == 2 and "[guard:config]" in result.stderr
+
+
+@pytest.mark.parametrize("command", ["cat .claude/settings.json", "git diff .github/workflows/ci.yml",
+                                     "ls .claude/hooks", "echo hi > notes.md", "git add .claude/review"])
+def test_config_reads_allowed(tmp_path: Path, command: str) -> None:
+    data = payload("PreToolUse", cwd=str(tmp_path), tool_input={"command": command})
+    assert run("guard_oracle.py", data, tmp_path).returncode == 0
+
+
+def test_settings_template_denies_file_tool_writes_to_config() -> None:
+    from guard_oracle import AGENT_CONFIG_GLOBS
+
+    deny = json.loads((HOOKS_DIR.parent / "templates" / "settings.json.template").read_text())["permissions"]["deny"]
+    for glob in AGENT_CONFIG_GLOBS:
+        assert f"Edit(./{glob})" in deny and f"Write(./{glob})" in deny

@@ -14,6 +14,12 @@ with a reason the agent can act on. Policies:
 - oncall-engineer: may use `gh` / `az`; `git push` asks the human;
 - product-manager, technical-writer: allow-list only (env, tracker verbs,
   read-only git and file inspection). They have no other execution rights.
+- supply chain (Shai-Hulud-style worms): nobody publishes packages or
+  manages registry tokens (`npm publish`, `npm token`, `twine upload`, …),
+  nobody pipes a download into a shell; installing dependencies or running
+  a package runner (`npm install`, `pip install`, `npx`, `uvx`, …) is denied
+  to team roles and asks the human for oncall-engineer. Install scripts of a
+  freshly compromised package run with the agent's credentials.
 
 A `deny` from agent frontmatter is honoured in every permission mode
 (an `allow` from frontmatter is ignored since 2.1.345, so this hook never
@@ -118,6 +124,83 @@ def check_rm(args: list[str]) -> Verdict | None:
     return None
 
 
+# ── Supply chain ─────────────────────────────────────────────────────────────
+# program → subcommands that install, update, fetch-and-run or publish code.
+# None = the program itself fetches and runs a package (npx, uvx, …).
+INSTALLERS: dict[str, frozenset[str] | None] = {
+    "npm": frozenset({"install", "i", "in", "ins", "inst", "add", "ci", "update", "up", "upgrade", "exec", "x",
+                      "rebuild", "link", "install-test", "it"}),
+    "pnpm": frozenset({"install", "i", "add", "update", "up", "upgrade", "dlx", "exec", "rebuild", "link"}),
+    "yarn": frozenset({"install", "add", "up", "upgrade", "dlx", "exec", "link"}),
+    "bun": frozenset({"install", "i", "add", "update", "x", "link"}),
+    "pip": frozenset({"install", "download", "wheel"}),
+    "pip3": frozenset({"install", "download", "wheel"}),
+    "${pip}": frozenset({"install", "download", "wheel"}),  # program() lowercases ${PIP}
+    "$pip": frozenset({"install", "download", "wheel"}),
+    "uv": frozenset({"add", "sync", "pip", "tool", "run"}),
+    "poetry": frozenset({"add", "install", "update", "sync"}),
+    "pipx": frozenset({"install", "run", "upgrade", "inject"}),
+    "conda": frozenset({"install", "update", "create"}),
+    "mamba": frozenset({"install", "update", "create"}),
+    "gem": frozenset({"install", "update"}),
+    "cargo": frozenset({"install", "add"}),
+    "go": frozenset({"install", "get"}),
+    "npx": None, "pnpx": None, "bunx": None, "uvx": None,
+}
+PUBLISHERS: dict[str, frozenset[str]] = {
+    "npm": frozenset({"publish", "token", "login", "adduser", "add-user", "owner", "dist-tag", "deprecate",
+                      "unpublish", "access", "trust"}),
+    "pnpm": frozenset({"publish"}),
+    "yarn": frozenset({"publish", "npm"}),
+    "bun": frozenset({"publish"}),
+    "twine": frozenset({"upload", "register"}),
+    "uv": frozenset({"publish"}),
+    "poetry": frozenset({"publish"}),
+    "gem": frozenset({"push"}),
+    "cargo": frozenset({"publish", "login"}),
+}
+LOCKED_FLAGS = frozenset({"--locked", "--frozen", "--offline"})
+PYTHONS = frozenset({"python", "python3", "py", "${py}", "$py"})
+PIPE_TO_SHELL = re.compile(
+    r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|;&]*\|\s*(?:sudo\s+)?"
+    r"(?:(?:ba|z|da|k)?sh|python3?|node|perl|ruby|iex|Invoke-Expression|pwsh|powershell)\b",
+    re.IGNORECASE,
+)
+SUPPLY_CHAIN_NOTE = (
+    "Supply-chain rule (Shai-Hulud-style worms run install scripts with your credentials, then publish "
+    "themselves): "
+)
+
+
+def subcommand(args: list[str]) -> str:
+    """First non-option argument (`npm --silent install x` → install)."""
+    return next((a for a in args if not a.startswith("-")), "")
+
+
+def check_supply_chain(prog: str, args: list[str], role: str) -> Verdict | None:
+    """Deny publishing for everyone; installs and package runners only for on-call, after asking."""
+    if prog in PYTHONS and len(args) >= 2 and args[0] == "-m" and args[1] in ("pip", "uv", "pipx", "twine"):
+        prog, args = args[1], args[2:]
+    sub = subcommand(args)
+    if sub in PUBLISHERS.get(prog, frozenset()):
+        return Verdict("deny", SUPPLY_CHAIN_NOTE + f"agents never publish packages or manage registry "
+                       f"credentials (`{prog} {sub}`). A human does it from a clean machine.")
+    if prog not in INSTALLERS:
+        return None
+    subs = INSTALLERS[prog]
+    bare_yarn = prog == "yarn" and not sub  # plain `yarn` installs
+    if subs is not None and sub not in subs and not bare_yarn:
+        return None
+    if prog == "uv" and sub in ("run", "sync") and any(a in LOCKED_FLAGS for a in args):
+        return None  # installs only what the reviewed uv.lock pins
+    what = f"`{prog}{' ' + sub if sub else ''}`"
+    if role in PLATFORM_ROLES:
+        return Verdict("ask", SUPPLY_CHAIN_NOTE + f"{what} fetches code from a registry. Confirm the package, "
+                       "the exact version and that it is older than the team's release cooldown.")
+    return Verdict("deny", SUPPLY_CHAIN_NOTE + f"the {role} agent does not install or fetch-and-run packages "
+                   f"({what}). Report the dependency you need; a human or on-call adds it, pinned.")
+
+
 def check_allowlisted(prog: str, args: list[str], role: str) -> Verdict | None:
     """PM / tech-writer: only environment, tracker and read-only inspection commands."""
     if prog in ("source", ".") and args and args[0].replace("\\", "/").endswith(".claude/env.sh"):
@@ -148,6 +231,9 @@ def check_words(words: list[str], role: str) -> Verdict | None:
             "Credential files (~/.ssh, ~/.aws, gcloud, Azure, GnuPG, .env, …) are never read by agents. "
             "If a task seems to need a secret, stop and ask the ideator.",
         )
+    supply = check_supply_chain(prog, args, role)
+    if supply is not None and (supply.decision == "deny" or role not in ALLOWLIST_ROLES):
+        return supply
     if role in ALLOWLIST_ROLES:
         return check_allowlisted(prog, args, role)
     if prog in TRACKER_CLIS and role not in PLATFORM_ROLES:
@@ -165,6 +251,9 @@ def check_words(words: list[str], role: str) -> Verdict | None:
 
 def check_command(command: str, role: str) -> Verdict | None:
     """Return the strictest verdict across every simple command in `command`."""
+    if PIPE_TO_SHELL.search(command):
+        return Verdict("deny", SUPPLY_CHAIN_NOTE + "a download is never piped into an interpreter. Download, "
+                       "read and pin it, or ask a human.")
     try:
         commands = list(simple_commands(command))
     except UnparseableCommand:

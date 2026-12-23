@@ -7,12 +7,12 @@
 #   check   — re-run `build` and fail if working tree changes (CI gate).
 #   clean   — remove generated chatmodes (agents/ are committed).
 
-.PHONY: build test test-demo test-demo-hooks test-hooks test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean require-bats lint
+.PHONY: build test test-demo test-demo-hooks test-supply-chain deps-ci test-hooks test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean require-bats lint
 
 build:
 	@bash scripts/build-prompts.sh
 
-test: test-tracker test-scripts test-hooks test-demo test-demo-hooks
+test: test-tracker test-scripts test-hooks test-demo test-demo-hooks test-supply-chain
 
 # The example project the team is demonstrated on (examples/bs-demo).
 test-demo:
@@ -43,11 +43,19 @@ test-scripts: require-bats
 	@bats scripts/tests/
 	@python -m pytest scripts/tests/ -q
 
+# Supply-chain scan of the repository itself (exit 1 on any HIGH finding).
+test-supply-chain:
+	@python scripts/ioc_scan.py ..
+
+# Pinned, hash-checked test tools (the same lock CI installs).
+deps-ci:
+	@python -m pip install --require-hashes --only-binary :all: -r requirements-ci.txt
+
 # Fail fast with an install hint instead of a cryptic "command not found".
 require-bats:
 	@command -v bats >/dev/null 2>&1 || { \
 		echo "ERROR: bats not found. Install with one of:"; \
-		echo "  npm install -g bats      (any OS with Node)"; \
+		echo "  npm install -g --ignore-scripts bats@1.11.1  (any OS with Node; pinned, no install scripts)"; \
 		echo "  sudo apt-get install bats (Debian/Ubuntu)"; \
 		echo "  brew install bats-core   (macOS)"; \
 		exit 2; }

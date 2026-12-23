@@ -224,8 +224,19 @@ Preuve : `docs/demos/phase7.md` (`agent-playbook/scripts/demos/phase7.py`, 4 app
 | Journaux | Hors git : `.claude/.gitignore` (nouveau, déployé) et `logs/.gitignore`. |
 
 ### Phase 8 — Banc « model swap »
-- [ ] Tableau markdown dans `docs/`
-- [ ] Tolérances numériques documentées
+Preuve : `docs/model-swap-bench.md` (27 runs, 2,70 $).
+- [x] Tableau markdown dans `docs/` : réussite et coût par tâche réussie, 3 modèles × 3 tâches × 3 répétitions
+- [x] Tolérances documentées : prix et Greeks en relatif 1e-8, volatilité implicite en absolu 1e-6
+
+| Modèle | Réussite | Coût par tâche réussie |
+|---|---|---|
+| haiku | 9/9 | 0,010 $ |
+| sonnet | 9/9 | 0,086 $ |
+| opus | 9/9 | 0,203 $ |
+
+- **Le banc sature** : tout le monde a 100 %. Il compare les coûts et sert d'alarme de non-régression, mais ne classe pas les modèles sur un travail difficile. Je ne change donc aucun modèle de rôle sur cette base.
+- Trois cas à 7–10 écarts-types ont été ajoutés au golden set : la formule de `bs-demo` (`1 + erf`) y perd ses chiffres significatifs, et le correcteur le voit (9/12, test unitaire). `bs-demo` n'est pas modifié : son golden set ne couvre pas ces cas.
+- Budget des phases 7–8 : ≈ 2,85 $ sur 5 $, essais et démos compris.
 
 ### Phase 9 — Propagation
 - [ ] Un projet généré à neuf passe `/verify`

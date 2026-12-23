@@ -406,7 +406,7 @@ If both transitions work, the team is fully portable on this host.
 | `.claude/project.env`             | **Yes**      | Edit per step 4   |
 | `.claude/copilot-instructions.md` | Maybe        | Edit if standards differ |
 | `.claude/templates/`              | No           | Copy verbatim     |
-| `.claude/commands/`               | No           | Copy verbatim     |
+| `.claude/skills/`                 | No           | Copy verbatim     |
 | `CLAUDE.md`                       | **Yes**      | Edit per step 3   |
 | `.claude/settings.json`           | Maybe        | Commit; tune allow/ask/deny for the team |
 | `.claude/hooks/`                  | No           | Copy verbatim (policy lives in guard_bash.py) |

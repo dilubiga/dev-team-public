@@ -15,11 +15,18 @@ the main checkout. This script is the bridge, called by ``/execute``:
         Print the absolute path of issue N's saved patch (empty if none). The
         orchestrator gives it to a rework SWE, which applies it first: its new
         worktree starts from HEAD and would not contain the earlier attempt.
+    review --issue N
+        Write the main checkout's uncommitted diff (new files included) to
+        .claude/review/issue-N.diff for the read-only qa-reviewer.
     clean --issue N
-        Delete issue N's saved patch (after the commit in /execute step 2g).
+        Delete issue N's saved patch and review diff (after the commit in /execute step 2g).
 
 Requires ``worktree.baseRef: "head"`` in settings.json: the worktree must start
 at the main checkout's HEAD, otherwise ``collect`` refuses (exit 3).
+
+New files are staged one by one, never with ``git add -A``: inside the Bash
+sandbox, protected paths (.bashrc, .npmrc, .mcp.json, ...) show up as untracked
+device nodes for the duration of the command, and git refuses to add them.
 
 Exit codes: 0 ok, 1 git failure, 2 usage error, 3 base mismatch.
 """
@@ -36,6 +43,7 @@ from pathlib import Path
 
 LOG = logging.getLogger("worktree_handoff")
 HANDOFF_DIR = Path(".claude") / "handoff"
+REVIEW_DIR = Path(".claude") / "review"
 
 
 class HandoffError(RuntimeError):
@@ -77,9 +85,36 @@ def patch_path(main: Path, issue: int) -> Path:
     return main / HANDOFF_DIR / f"issue-{issue}.patch"
 
 
-def ensure_handoff_dir(main: Path) -> Path:
-    """Create .claude/handoff/ with a .gitignore so patches are never committed."""
-    directory = main / HANDOFF_DIR
+def review_path(main: Path, issue: int) -> Path:
+    return main / REVIEW_DIR / f"issue-{issue}.diff"
+
+
+def new_files(repo: Path) -> list[str]:
+    """Untracked, non-ignored regular files and symlinks (no sandbox device nodes)."""
+    names = git(repo, "ls-files", "-z", "--others", "--exclude-standard").decode().split("\0")
+    return [n for n in names if n and ((repo / n).is_file() or (repo / n).is_symlink())]
+
+
+def add_new_files(repo: Path, *options: str) -> None:
+    names = new_files(repo)
+    if names:
+        git(repo, "add", *options, "--pathspec-from-file=-", "--pathspec-file-nul",
+            stdin="\0".join(f":(literal){n}" for n in names).encode())
+
+
+def review(main: Path, issue: int) -> Path:
+    """Save the uncommitted diff for the reviewer. Nothing is staged (`add -N` only)."""
+    main = toplevel(main)
+    ensure_ignored_dir(main, REVIEW_DIR)
+    add_new_files(main, "-N")
+    target = review_path(main, issue)
+    target.write_bytes(git(main, "diff", "HEAD"))
+    return target
+
+
+def ensure_ignored_dir(main: Path, relative: Path) -> Path:
+    """Create a scratch folder with a .gitignore so its content is never committed."""
+    directory = main / relative
     directory.mkdir(parents=True, exist_ok=True)
     ignore = directory / ".gitignore"
     if not ignore.exists():
@@ -106,7 +141,8 @@ def collect(main: Path, worktree: Path, issue: int, keep_worktree: bool = False)
             code=3,
         )
 
-    git(worktree, "add", "-A")
+    git(worktree, "add", "-u")
+    add_new_files(worktree)
     patch = git(worktree, "diff", "--cached", "--binary", "HEAD")
     files = tuple(git(worktree, "diff", "--cached", "--name-only", "HEAD").decode().split())
 
@@ -117,7 +153,7 @@ def collect(main: Path, worktree: Path, issue: int, keep_worktree: bool = False)
     if patch:
         git(main, "apply", "--check", stdin=patch)
         git(main, "apply", stdin=patch)
-        ensure_handoff_dir(main)
+        ensure_ignored_dir(main, HANDOFF_DIR)
         saved.write_bytes(patch)
     elif saved.exists():
         saved.unlink()
@@ -142,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     p_collect.add_argument("--issue", type=int, required=True)
     p_collect.add_argument("--worktree", type=Path, required=True)
     p_collect.add_argument("--keep-worktree", action="store_true")
-    for name in ("path", "clean"):
+    for name in ("path", "review", "clean"):
         sub.add_parser(name).add_argument("--issue", type=int, required=True)
     parser.add_argument("--main", type=Path, default=Path.cwd(), help="main checkout (default: cwd)")
     args = parser.parse_args(argv)
@@ -155,9 +191,11 @@ def main(argv: list[str] | None = None) -> int:
             print(saved if saved.exists() else "")
             return 0
         if args.command == "clean":
-            saved = patch_path(main_dir, args.issue)
-            if saved.exists():
-                saved.unlink()
+            patch_path(main_dir, args.issue).unlink(missing_ok=True)
+            review_path(main_dir, args.issue).unlink(missing_ok=True)
+            return 0
+        if args.command == "review":
+            print(review(main_dir, args.issue))
             return 0
         result = collect(main_dir, args.worktree, args.issue, args.keep_worktree)
     except HandoffError as err:

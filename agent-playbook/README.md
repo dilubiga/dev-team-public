@@ -435,6 +435,7 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 | **Guard hook** | `hooks/guard_bash.py`, wired per agent via frontmatter `hooks:` | Runs before every Bash call. Policy depends on the role (table below). |
 | **Team permissions** | `.claude/settings.json` (from `templates/settings.json.template`) | Applies to everyone in the project, human included: routine toolchain allowed; push / `rm` / `gh` / `az` / installs ask first; force-push, hard reset, `--no-verify` and secret files (`.env`, keys, `~/.ssh`, cloud, npm, GitHub and git credentials) denied. |
 | **Sandbox** (macOS, Linux, WSL2) | `sandbox` in the same file | Bash can only write inside the project and can't read those credentials, whatever the program. **Not available on native Windows**, where the layers above are all you have. |
+| **Pre-commit verdict** | `/verify` (`scripts/verify.py`) | One OK/KO from ruff, mypy, pytest and the oracle manifest. `/execute` runs it before offering a commit. Only a human can accept an oracle change (`--write-manifest`). |
 | **Environment hook** | `hooks/load_env.py` (SessionStart) | Loads `.claude/env.sh` into every Bash command, so agents call `tracker_*` and `run_pytest` plainly and allow rules can match them. |
 
 **Guard hook policy:**
@@ -623,7 +624,7 @@ bash scripts/init-project.sh /path/to/project quant-finance --github
 
 This will:
 1. Copy the agent files and the tracker abstraction (`.claude/lib/tracker/`) into the new project
-2. Copy the `execute` slash command into `.claude/commands/`
+2. Copy the `execute` and `verify` skills into `.claude/skills/`
 3. Create all pipeline labels on the repo via `init-github-tracker.sh`
 4. Set `tracker: github-issues` in the generated `CLAUDE.md`. `.claude/env.sh` reads this line at startup and exports `TRACKER_BACKEND=github-issues` for the agent team — agents never touch `gh` directly; they call `tracker_*` verbs that route to the right backend.
 
@@ -708,24 +709,24 @@ See `process/PROCESS.md` § 8 for the full specification.
 
 ## Adding New Skills
 
-Skills are custom slash commands (e.g. `/execute`) that Claude Code loads from `.claude/commands/` in the project directory. The `agent-playbook/skills/` tree is the **source library** — it holds canonical `SKILL.md` files. To make a skill available in a project, its content must be deployed to `.claude/commands/<name>.md`.
+Skills are custom slash commands (e.g. `/execute`, `/verify`) that Claude Code loads from `.claude/skills/<name>/SKILL.md` in the project directory. The `agent-playbook/skills/` tree is the **source library** — it holds canonical `SKILL.md` files. To make a skill available in a project, it must be deployed to `.claude/skills/<name>/SKILL.md`.
 
 ### Adding a skill to the playbook (source)
 
 1. Copy [`skills/_template/`](skills/_template/) to `agent-playbook/skills/<your-skill>/` and edit `SKILL.md`. The template covers the four required sections (pre-flight, workflow, error handling, "what this does NOT do") and points at `execute/SKILL.md` as a fully worked example.
 2. Update the YAML frontmatter — `name:` must match the directory name; `description:` is the one-liner shown in `/help`.
 3. If the skill relies on specific agent behaviour, document it in `process/PROCESS.md`.
-4. **No edits to `init-project.sh` needed.** The bootstrap script globs `skills/*/SKILL.md` and deploys each to `.claude/commands/<name>.md` automatically. Directories whose name starts with `_` (like `_template/`) are skipped — use that prefix for examples or scaffolding you don't want deployed.
+4. **No edits to `init-project.sh` needed.** The bootstrap script globs `skills/*/SKILL.md` and deploys each to `.claude/skills/<name>/SKILL.md` automatically. Directories whose name starts with `_` (like `_template/`) are skipped — use that prefix for examples or scaffolding you don't want deployed.
 
 ### Deploying a skill to a project
 
-Claude Code reads slash commands **only** from `.claude/commands/` — not from `.claude/skills/`.
+`.claude/commands/<name>.md` is the legacy location. It still works, but if both exist the skill wins. `/verify` replaces the command of the same name bundled with Claude Code.
 
 For projects bootstrapped *before* the new skill was added, copy it manually:
 
 ```bash
-cp agent-playbook/skills/<name>/SKILL.md \
-   /path/to/project/.claude/commands/<name>.md
+mkdir -p /path/to/project/.claude/skills/<name>
+cp agent-playbook/skills/<name>/SKILL.md /path/to/project/.claude/skills/<name>/
 ```
 
 For new projects, `init-project.sh` handles this for every skill in `skills/`.

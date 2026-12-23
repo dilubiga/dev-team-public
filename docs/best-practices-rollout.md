@@ -187,8 +187,23 @@ Preuve : `docs/demos/phase5.md` (`agent-playbook/scripts/demos/phase5.py`, 0,026
 - **`enableAllProjectMcpServers: false` ne bloque pas `claude -p`** : le serveur du `.mcp.json` démarre quand même, même dans un dossier non approuvé. Le réglage est gardé pour l'interactif. En headless, il faut `--strict-mcp-config` (ou `disabledMcpjsonServers`) : le wrapper de la phase 7 devra l'imposer.
 
 ### Phase 6 — Skill `verify`
-- [ ] `/verify` sur une branche propre → OK
-- [ ] `/verify` avec un test cassé volontairement → KO avec la bonne raison
+Preuve : `docs/demos/phase6.md` (`agent-playbook/scripts/demos/phase6.py`, 6 appels haiku sur des projets générés par `init-project.sh`, Linux).
+- [x] `/verify` sur une branche propre → `Verdict: OK` (ruff, mypy, pytest, golden)
+- [x] `/verify` avec un test cassé volontairement → `Verdict: KO`, test nommé
+- [x] En plus : golden modifié **et committé** → KO, fichier nommé
+- [x] En plus : Claude ne peut pas valider lui-même un changement d'oracle (`--write-manifest` refusé par une règle deny ; le script refuse aussi dès qu'il voit `CLAUDECODE`)
+- [x] `/skill-doctor` fonctionne avec `-p` : `execute` et `verify` chargées, ≈ 70 et ≈ 80 tokens par tour
+
+#### Ce qui a changé
+| Élément | Détail |
+|---|---|
+| `scripts/verify.py` | Verdict JSON unique, code de sortie 0 ou 1. Un contrôle sauté est toujours signalé : mypy sans configuration, projet sans test, projet sans oracle. |
+| `tests/golden/MANIFEST.sha256` | Empreintes des fichiers de `.claude/oracles.txt`, insensibles à CRLF/LF (checkout Windows). Un oracle modifié sans être committé est aussi KO, même si le manifeste a été refait. Celui de `bs-demo` a été créé par Claude avec `sha256sum`, golden inchangé depuis `main` : **à relire par un humain**. |
+| `/execute`, étape 2g | Lance `verify.py` avant de proposer le commit. Un KO renvoie en rework ; un oracle modifié arrête le pipeline. |
+| Skills | Déployées dans `.claude/skills/<nom>/`. Écart au plan : pas de double copie dans `.claude/commands/`, car la doc dit que le skill gagne. Les copies des projets existants ne sont pas touchées. |
+
+- `/verify` remplace la commande du même nom fournie par Claude Code (qui lance l'application), comme le permet la doc.
+- **Régression de la phase 4 trouvée et corrigée** : dans la sandbox, les chemins protégés (`.npmrc`, `.mcp.json`, `.bashrc`…) apparaissent comme des fichiers non suivis, le temps de la commande. `git add -N .` et `git add -A` échouent dessus, ce qui privait `/execute` du diff à relire. `worktree_handoff.py` n'ajoute plus que de vrais fichiers (`review`, `collect`).
 
 ### Phase 7 — Headless et observabilité
 - [ ] Un run headless de démo produit une ligne de log
@@ -213,5 +228,7 @@ Preuve : `docs/demos/phase5.md` (`agent-playbook/scripts/demos/phase5.py`, 0,026
 - **Hooks de projet en dossier « trusted »** (phase 2) : les démos passent les hooks par `--settings`, parce que le classifieur m'a refusé de marquer un dossier comme trusted. Le chemin normal (`.claude/settings.json` d'un projet trusted) n'a pas été exécuté.
 - **Hooks de frontmatter** (`guard_bash.py --role …`) : couverts par 112 tests unitaires, pas par un run d'agent réel (même raison : trust).
 - **Bash d'un sous-agent isolé en headless** : risque levé en phase 4. Avec le template actuel, un sous-agent `isolation: worktree` lance `pwd`, `run_pytest -q tests` (38 tests verts) et `git rev-parse` sans refus, avec et sans sandbox (run manuel, 2 appels, 0,011 $). Le refus vu dans la démo de la phase 3 se reproduit toujours avec les réglages de cette démo ; sa cause exacte n'est pas identifiée.
+- **`/execute` de bout en bout sous sandbox** (phases 4 et 6) : `review` et `git commit` y sont vérifiés en direct, mais pas `worktree_handoff.py collect` (qui supprime un worktree) ni un ticket complet.
+- **Limite du manifeste** (phase 6) : un humain ou un script hors session peut refaire le manifeste et committer. `/verify` ne le verra pas ; la revue du diff `tests/golden/` reste nécessaire.
 - **SWE réel en worktree** : démontré avec un sous-agent haiku de démo, pas avec le vrai `software-engineer` (opus) sur un ticket complet, pour ne pas dépenser hors budget.
-- **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $), démo phase 3 (0,118 $ : 0,0017 + 0,0534 + 0,0059 de mise au point, puis 0,0567 pour le log). Phases 4–5 : démos 0,0237 $ + 0,0266 $, plus la mise au point (≈ 0,15 $). Les 5 $ des phases 7–8 sont intacts.
+- **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $), démo phase 3 (0,118 $ : 0,0017 + 0,0534 + 0,0059 de mise au point, puis 0,0567 pour le log). Phases 4–5 : démos 0,0237 $ + 0,0266 $, plus la mise au point (≈ 0,15 $). Phase 6 : ≈ 0,08 $, mise au point comprise. Les 5 $ des phases 7–8 sont intacts.

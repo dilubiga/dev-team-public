@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -10,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from worktree_handoff import HandoffError, collect, patch_path
+from worktree_handoff import HandoffError, collect, patch_path, review
 
 GIT_ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
 
@@ -87,3 +89,26 @@ def test_no_changes_leaves_no_patch(repo: Path) -> None:
     wt = add_worktree(repo, "swe1")
     result = collect(repo, wt, issue=5)
     assert result.patch is None and not patch_path(repo, 5).exists()
+
+
+def test_review_diff_has_new_files_and_stages_nothing(repo: Path) -> None:
+    (repo / "src.py").write_text("x = 2\n")
+    (repo / "new [1].py").write_text("y = 3\n")
+    diff = review(repo, 7).read_text()
+    assert "+x = 2" in diff and "+y = 3" in diff
+    assert git(repo, "diff", "--cached", "--name-only") == ""
+    assert ".claude/review" not in git(repo, "status", "--porcelain", "--untracked-files=all")
+
+
+def test_sandbox_device_nodes_are_ignored(repo: Path) -> None:
+    """The Bash sandbox shows protected paths as untracked character devices."""
+    wt = add_worktree(repo, "swe9")
+    try:
+        for root in (repo, wt):
+            os.mknod(root / ".npmrc", stat.S_IFCHR | 0o666, os.makedev(1, 3))
+    except (AttributeError, PermissionError):
+        pytest.skip("needs root on Linux; covered live by demos/phase6.py")
+    (repo / "main.py").write_text("a = 1\n")
+    assert "+a = 1" in review(repo, 8).read_text()
+    (wt / "new.py").write_text("y = 3\n")
+    assert collect(repo, wt, issue=9).files == ("new.py",)

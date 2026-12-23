@@ -232,25 +232,30 @@ copy_if_absent \
 #   guard_oracle.py  PreToolUse Bash: blocks writes to the globs in .claude/oracles.txt
 #   load_env.py      SessionStart: loads env.sh (tracker_*, run_pytest, ...) into every Bash command
 #   trim_output.py   PostToolUse Bash: shortens long pytest output Claude sees
+#   model_sentinel.py Stop/SubagentStop/PostToolUse: logs the model, warns if it is not the expected one
 #   stop_pytest.py   Stop: refuses to end the turn while the suite is red
 # All but the two guards wired per agent are declared in .claude/settings.json. Claude Code only runs
 # project hooks once the folder is trusted (accept the trust prompt on first launch).
 HOOKS_DST="${TARGET_DIR}/.claude/hooks"
 mkdir_if_absent "${HOOKS_DST}"
-for hook_file in _hooklib.py guard_bash.py guard_oracle.py guard_write_scope.py load_env.py trim_output.py stop_pytest.py; do
+for hook_file in _hooklib.py guard_bash.py guard_oracle.py guard_write_scope.py load_env.py trim_output.py stop_pytest.py model_sentinel.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/hooks/${hook_file}" "${HOOKS_DST}/${hook_file}"
 done
 
 # Python helpers used by the agents and /execute:
 #   worktree_handoff.py  brings the SWE's worktree diff back into the main checkout
 #   spec_to_tests.py     tester: acceptance tests from the spec alone (sandboxed claude -p)
+#   run_headless.py      claude -p with limits, a log line and an exit code; model_report.py reads the model log
 #   verify.py            ruff, mypy, pytest, oracle integrity: one OK/KO verdict (/verify)
 #   ioc_scan.py          supply-chain worm indicators and persistence vectors (python .claude/scripts/ioc_scan.py)
 SCRIPTS_DST="${TARGET_DIR}/.claude/scripts"
 mkdir_if_absent "${SCRIPTS_DST}"
-for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py verify.py; do
+for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py verify.py run_headless.py model_report.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/scripts/${script_file}" "${SCRIPTS_DST}/${script_file}"
 done
+
+# Machine-local files under .claude/ that must never be committed.
+copy_if_absent "${PLAYBOOK_ROOT}/templates/claude-gitignore.template" "${TARGET_DIR}/.claude/.gitignore"
 
 # Gitignored files Claude Code copies into worktrees (the SWE runs in one).
 copy_if_absent \

@@ -388,6 +388,17 @@ az pipelines runs tag list --org "$ORG_URL" --project "$AZ_PROJECT" --run-id {RU
 
 ---
 
+## Unattended Runs and Model Drift
+
+- Never call `claude -p` directly. Use the wrapper; it refuses to start without limits:
+  `run_py .claude/scripts/run_headless.py --model sonnet --permission-mode default --max-turns 15 --max-budget-usd 0.50 "..."`
+- Exit codes: 0 finished, 1 error or limit reached, 3 blocked (refused tool call or "... BLOCKED"), 4 wrong model.
+  Reasons and cost are in `logs/headless.jsonl`. Report a non-zero run; do not raise its limits yourself.
+- `run_py .claude/scripts/model_report.py` lists turns per model and per role. Exit 1 means some turns ran on an
+  unexpected model: name the roles and sessions concerned in your report.
+
+---
+
 ## Scope: What You Fix vs. What You Escalate
 
 ### You FIX:

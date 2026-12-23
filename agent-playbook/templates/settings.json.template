@@ -141,7 +141,8 @@
       "Bash(python3 -m pip install *)",
       "Bash(py -m pip install *)",
       "Bash(curl *)",
-      "Bash(wget *)"
+      "Bash(wget *)",
+      "Bash(*run_headless.py*)"
     ],
     "deny": [
       "Bash(git push --force *)",
@@ -176,49 +177,27 @@
       "Read(~/AppData/Roaming/GitHub CLI/**)",
       "Bash(*--write-manifest*)",
       "Edit(./tests/golden/**)",
-      "Write(./tests/golden/**)",
       "Edit(./.claude/settings.json)",
-      "Write(./.claude/settings.json)",
       "Edit(./.claude/settings.local.json)",
-      "Write(./.claude/settings.local.json)",
       "Edit(./.claude/hooks/**)",
-      "Write(./.claude/hooks/**)",
       "Edit(./.claude/agents/**)",
-      "Write(./.claude/agents/**)",
       "Edit(./.claude/skills/**)",
-      "Write(./.claude/skills/**)",
       "Edit(./.claude/commands/**)",
-      "Write(./.claude/commands/**)",
       "Edit(./.claude/rules/**)",
-      "Write(./.claude/rules/**)",
       "Edit(./.claude/env.sh)",
-      "Write(./.claude/env.sh)",
       "Edit(./.claude/lib/**)",
-      "Write(./.claude/lib/**)",
       "Edit(./.claude/scripts/**)",
-      "Write(./.claude/scripts/**)",
       "Edit(./.claude/oracles.txt)",
-      "Write(./.claude/oracles.txt)",
       "Edit(./.mcp.json)",
-      "Write(./.mcp.json)",
       "Edit(./CLAUDE.md)",
-      "Write(./CLAUDE.md)",
       "Edit(./.github/workflows/**)",
-      "Write(./.github/workflows/**)",
       "Edit(./.github/copilot-instructions.md)",
-      "Write(./.github/copilot-instructions.md)",
       "Edit(./.github/instructions/**)",
-      "Write(./.github/instructions/**)",
       "Edit(./.vscode/tasks.json)",
-      "Write(./.vscode/tasks.json)",
       "Edit(./.vscode/settings.json)",
-      "Write(./.vscode/settings.json)",
       "Edit(./.vscode/launch.json)",
-      "Write(./.vscode/launch.json)",
       "Edit(./.npmrc)",
-      "Write(./.npmrc)",
-      "Edit(./.worktreeinclude)",
-      "Write(./.worktreeinclude)"
+      "Edit(./.worktreeinclude)"
     ]
   },
   "hooks": {
@@ -252,6 +231,15 @@
             "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/trim_output.py\""
           }
         ]
+      },
+      {
+        "matcher": "Bash|Edit|Write|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/model_sentinel.py\""
+          }
+        ]
       }
     ],
     "Stop": [
@@ -259,8 +247,22 @@
         "hooks": [
           {
             "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/model_sentinel.py\""
+          },
+          {
+            "type": "command",
             "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_pytest.py\"",
             "timeout": 360
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/model_sentinel.py\""
           }
         ]
       }

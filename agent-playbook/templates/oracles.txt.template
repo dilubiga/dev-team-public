@@ -2,7 +2,7 @@
 # One glob per line, relative to the project root (** crosses directories).
 # Enforced by .claude/hooks/guard_oracle.py for Bash (sed -i, mv, rm, cp, >, tee,
 # git checkout/restore ...) and by deny Edit/Write rules in .claude/settings.json.
-# Keep both in sync: add a glob here AND as Edit(...)/Write(...) denies there.
+# Keep both in sync: add a glob here AND as an Edit(...) deny there (it covers Write too).
 # To change an oracle, a human edits it outside the agent session, then records the
 # new hashes: python .claude/scripts/verify.py --write-manifest
 tests/golden/**

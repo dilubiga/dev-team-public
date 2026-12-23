@@ -28,7 +28,7 @@ agents cannot do them.**
 ├── PORTING.md             # this file
 ├── copilot-instructions.md
 ├── settings.json          # team permission policy — commit it
-├── hooks/                 # Python hooks: guard_bash, guard_oracle, trim_output, stop_pytest
+├── hooks/                 # Python hooks: guard_bash, guard_oracle, trim_output, stop_pytest, model_sentinel
 └── templates/
 CLAUDE.md                  # ← per-project: edit this (step 3)
 _docs/

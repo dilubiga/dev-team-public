@@ -226,6 +226,18 @@ def scenario_d(root: Path, live: bool) -> tuple[list[Check], list[LiveRun]]:
     return checks, runs
 
 
+# ── the name the deployed hooks use ──────────────────────────────────────────
+def python_on_path() -> Check:
+    """Hooks are declared as `python …`; this script may have been started with `py`."""
+    name = "offline: `python` (the name the hooks call) is Python 3.10+"
+    try:
+        proc = subprocess.run(["python", "-c", "import sys; print(sys.version_info >= (3, 10), sys.version)"],
+                              capture_output=True, text=True, check=False, timeout=30)
+    except OSError as exc:
+        return Check(name, False, f"cannot run `python`: {exc}. Add Python to PATH, or the hooks won't run.")
+    return Check(name, proc.stdout.startswith("True"), (proc.stdout + proc.stderr).strip()[:200])
+
+
 # ── report ───────────────────────────────────────────────────────────────────
 def render(checks: list[Check], runs: list[LiveRun], root: Path) -> str:
     lines = ["# Démo Phase 2 — hooks déterministes", "",
@@ -256,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
 
     with tempfile.TemporaryDirectory(prefix="phase2-demo-") as tmp:
         root = Path(tmp)
-        checks: list[Check] = []
+        checks: list[Check] = [python_on_path()]
         runs: list[LiveRun] = []
         for scenario in (scenario_a, scenario_bc, scenario_d):
             c, r = scenario(root, live=not args.offline)

@@ -29,11 +29,7 @@ This agent uses the `tracker_*` interface from `.claude/lib/tracker/tracker.sh` 
 ## Before You Do Anything
 
 1. Read `CLAUDE.md`: project name, domain, tech stack.
-2. **Source the project env:**
-   ```bash
-   source .claude/env.sh
-   ```
-   This loads the toolchain, the project identifiers, and the tracker dispatcher.
+2. **Project env:** The project env (`.claude/env.sh`) is loaded into every Bash command by a SessionStart hook. It provides the project identifiers and the `tracker_*` verbs. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
 3. Read the issue and all its comments:
    ```bash
    tracker_view_issue_comments --id {NUMBER}

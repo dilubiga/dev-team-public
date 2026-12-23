@@ -42,11 +42,7 @@ The verbs you will use:
    - If this is a rework cycle, find the previous **QA Report** to track cycle count
 
 3. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files): the coding standards that all code must follow.
-4. **Source the toolchain env:**
-   ```bash
-   source .claude/env.sh
-   ```
-   Use `${PYTEST}`, `${RUFF}`, `${BLACK}`, `${ISORT}` in every command you run — never bare `pytest` / `ruff`.
+4. **Toolchain:** The project env (`.claude/env.sh`) is loaded into every Bash command by a SessionStart hook. Use `run_pytest`, `run_ruff`, `run_black`, `run_isort` and the `tracker_*` verbs, never bare `pytest` / `ruff`. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
 
 **If no SWE implementation report exists, STOP** and block:
 
@@ -66,7 +62,7 @@ Generate acceptance tests from the Groomed Specification with a sandboxed Claude
 
 ```bash
 tracker_view_issue_comments --id {NUMBER} \
-  | ${PY} .claude/scripts/spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md
+  | run_py .claude/scripts/spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md
 ```
 
 - Exit 0: it prints the path of `tests/spec/test_issue_{NUMBER}_spec.py`. Keep the file as generated; if a test is wrong *about the spec* (not about the code), fix that test and say why in the report.
@@ -78,7 +74,7 @@ tracker_view_issue_comments --id {NUMBER} \
 Run all tests, capturing full output:
 
 ```bash
-${PYTEST} --tb=long -v 2>&1
+run_pytest --tb=long -v 2>&1
 ```
 
 Record the exact output. Do not summarize or paraphrase — you will paste it in the report.
@@ -86,7 +82,7 @@ Record the exact output. Do not summarize or paraphrase — you will paste it in
 **If the test command cannot be executed at all** (interpreter not found, pytest missing, permission prompt refused), STOP. Do NOT fall back to static review, algebraic re-derivation, or "manual verification."
 
 ```bash
-tracker_block_issue --id {NUMBER} --comment "**QA BLOCKED:** cannot execute \`${PYTEST}\` in this environment. Reason: [specific error]. On-call or the orchestrator must fix the toolchain before QA can proceed."
+tracker_block_issue --id {NUMBER} --comment "**QA BLOCKED:** cannot execute \`run_pytest\` in this environment. Reason: [specific error]. On-call or the orchestrator must fix the toolchain before QA can proceed."
 ```
 
 A PASS verdict without actual test output is never acceptable.

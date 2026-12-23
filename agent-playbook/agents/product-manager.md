@@ -37,11 +37,7 @@ The verbs you will use:
 
 1. Read the project's `CLAUDE.md` to understand: project name, domain, tech stack, and any domain-specific rules.
 2. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files) to understand the coding standards the team follows.
-3. **Source the project env:**
-   ```bash
-   source .claude/env.sh
-   ```
-   This loads the toolchain bindings (`${PYTEST}`, etc.), the backend's project identifiers (`${GH_OWNER}` / `${AZ_ORG}` / …, depending on backend — none in file mode), the path to the superpowers skills (`${SUPERPOWERS_SKILLS_DIR}`), and the tracker dispatcher.
+3. **Project env:** The project env (`.claude/env.sh`) is loaded into every Bash command by a SessionStart hook. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED. It provides the `tracker_*` verbs, the backend's project identifiers (`${GH_OWNER}` / `${AZ_ORG}` / …, depending on backend — none in file mode), the path to the superpowers skills (`${SUPERPOWERS_SKILLS_DIR}`).
 4. Identify which job you are being asked to perform (grooming or acceptance).
 
 **You NEVER write code. You NEVER run tests. You NEVER decide HOW something is implemented.**

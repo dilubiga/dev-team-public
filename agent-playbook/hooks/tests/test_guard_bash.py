@@ -239,6 +239,21 @@ def test_credential_reads_denied(command: str, role: str) -> None:
     assert decision(command, role) == "deny"
 
 
+@pytest.mark.parametrize(
+    "command",
+    ["cat ~/.npmrc", "cat $HOME/.npmrc", "cat /c/Users/dev/.npmrc", "cat /home/dev/.npmrc", "cat ~/.pypirc",
+     "cat ~/.docker/config.json", "cat ~/.kube/config", "cat '/c/Users/dev/AppData/Roaming/GitHub CLI/hosts.yml'"],
+)
+def test_registry_and_cli_tokens_denied(command: str) -> None:
+    assert decision(command, SWE) == "deny"
+
+
+def test_run_py_cannot_install_packages() -> None:
+    assert decision("run_py -m pip install x", SWE) == "deny"
+    assert decision("run_pytest -q tests/", SWE) == "allow"
+    assert decision("cat .npmrc", SWE) == "allow"  # project file: settings, no token
+
+
 @pytest.mark.parametrize("command", ["cat .env.example", "cat ~/.ssh/known_hosts", "source .claude/env.sh"])
 def test_non_secret_lookalikes_allowed(command: str) -> None:
     assert decision(command, SWE) == "allow"

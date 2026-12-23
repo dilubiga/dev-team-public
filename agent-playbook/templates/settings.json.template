@@ -3,6 +3,59 @@
   "worktree": {
     "baseRef": "head"
   },
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "failIfUnavailable": false,
+    "excludedCommands": [
+      "tracker_*",
+      "run_py .claude/scripts/spec_to_tests.py *"
+    ],
+    "credentials": {
+      "envVars": [
+        {
+          "name": "NPM_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "NODE_AUTH_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "GITHUB_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "GH_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "AZURE_DEVOPS_EXT_PAT",
+          "mode": "deny"
+        },
+        {
+          "name": "AWS_SECRET_ACCESS_KEY",
+          "mode": "deny"
+        },
+        {
+          "name": "AWS_SESSION_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "TWINE_PASSWORD",
+          "mode": "deny"
+        },
+        {
+          "name": "UV_PUBLISH_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "SNOWFLAKE_PASSWORD",
+          "mode": "deny"
+        }
+      ]
+    }
+  },
   "permissions": {
     "allow": [
       "Read",
@@ -11,8 +64,14 @@
       "Glob",
       "Grep",
       "Bash(source .claude/env.sh)",
-      "Bash(source .claude/env.sh *)",
       "Bash(check_toolchain)",
+      "Bash(team_preflight)",
+      "Bash(run_pytest *)",
+      "Bash(run_pytest)",
+      "Bash(run_ruff *)",
+      "Bash(run_black *)",
+      "Bash(run_isort *)",
+      "Bash(run_py .claude/scripts/*)",
       "Bash(tracker_*)",
       "Bash(git status *)",
       "Bash(git status)",
@@ -97,6 +156,21 @@
       "Read(~/.aws/**)",
       "Read(~/.azure/**)",
       "Read(~/.config/gh/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.okta/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.snowflake/**)",
+      "Read(~/.vault-token)",
+      "Read(~/.terraformrc)",
+      "Read(~/.terraform.d/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.npmrc)",
+      "Read(~/.pypirc)",
+      "Read(~/.netrc)",
+      "Read(~/.git-credentials)",
+      "Read(~/AppData/Roaming/gcloud/**)",
+      "Read(~/AppData/Roaming/GitHub CLI/**)",
       "Edit(./tests/golden/**)",
       "Write(./tests/golden/**)",
       "Edit(./.claude/settings.json)",
@@ -144,6 +218,16 @@
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/load_env.py\""
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",

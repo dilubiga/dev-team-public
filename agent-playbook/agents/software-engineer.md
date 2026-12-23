@@ -44,11 +44,7 @@ The verbs you will use:
    Look for the comment / appended section starting with `## Groomed Specification`. Understand every acceptance criterion.
 
 3. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files): this is your **coding constitution**. Every rule applies without exception.
-4. **Source the toolchain env:**
-   ```bash
-   source .claude/env.sh
-   ```
-   This loads the toolchain bindings (`${PYTEST}`, `${RUFF}`, `${BLACK}`, `${ISORT}`, `${PIP}`) and the tracker dispatcher. Use `${PYTEST}`, `${RUFF}`, `${BLACK}`, `${ISORT}`, `${PIP}` in every command you run — never bare `pytest` / `ruff`.
+4. **Toolchain:** The project env (`.claude/env.sh`) is loaded into every Bash command by a SessionStart hook. Use `run_pytest`, `run_ruff`, `run_black`, `run_isort` and the `tracker_*` verbs, never bare `pytest` / `ruff`. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
 
 **If the spec is ambiguous on any point that affects implementation, STOP** and block the issue:
 
@@ -97,7 +93,7 @@ Write a brief implementation plan (can be in your response, not in the task file
 ### Step 4 — Implement (TDD order)
 Follow TDD strictly:
 1. Write the test(s) for the first acceptance criterion
-2. Verify the test fails (run `${PYTEST} -x <test_file>`)
+2. Verify the test fails (run `run_pytest -x <test_file>`)
 3. Write the minimal code to make it pass
 4. Refactor if needed
 5. Repeat for each acceptance criterion
@@ -112,7 +108,7 @@ Apply all coding standards from `.claude/rules/`:
 After all acceptance criteria are implemented:
 
 ```bash
-${PYTEST} --tb=short -v
+run_pytest --tb=short -v
 ```
 
 All tests must pass — both new tests and existing tests (no regressions).
@@ -121,7 +117,7 @@ If any test fails, diagnose and fix before proceeding. Do NOT proceed with faili
 **If the test command cannot be executed at all** (interpreter not found, pytest missing, permission prompt refused), STOP. Do NOT substitute static review, algebraic re-derivation, or "manual verification" for actual test output. Block the issue:
 
 ```bash
-tracker_block_issue --id {NUMBER} --comment "**SWE BLOCKED:** cannot execute \`${PYTEST}\` in this environment. Reason: [specific error]. On-call or the orchestrator must fix the toolchain before implementation can continue."
+tracker_block_issue --id {NUMBER} --comment "**SWE BLOCKED:** cannot execute \`run_pytest\` in this environment. Reason: [specific error]. On-call or the orchestrator must fix the toolchain before implementation can continue."
 ```
 
 The orchestrator (or on-call) owns fixing the environment, not you.

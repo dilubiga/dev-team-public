@@ -28,6 +28,10 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from playbook_init import run_init
+
 LOG = logging.getLogger("demo.phase4")
 REPO = Path(__file__).resolve().parents[3]
 BUDGET = 0.10
@@ -68,8 +72,7 @@ def build(root: Path) -> tuple[Path, Path]:
     """Generate a project with init-project.sh and a HOME with fake credentials."""
     project, home = root / "project", root / "home"
     shutil.copytree(REPO / "examples" / "bs-demo", project, ignore=shutil.ignore_patterns("__pycache__"))
-    subprocess.run(["bash", str(REPO / "agent-playbook" / "scripts" / "init-project.sh"), str(project)],
-                   check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    run_init(project)
     subprocess.run(["git", "init", "-q"], cwd=project, check=True)
     for name in SECRETS:
         (home / name).parent.mkdir(parents=True, exist_ok=True)

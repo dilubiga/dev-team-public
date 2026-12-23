@@ -239,9 +239,17 @@ Preuve : `docs/model-swap-bench.md` (27 runs, 2,70 $).
 - Budget des phases 7–8 : ≈ 2,85 $ sur 5 $, essais et démos compris.
 
 ### Phase 9 — Propagation
-- [ ] Un projet généré à neuf passe `/verify`
-- [ ] Il passe les démos des phases 2 et 7
-- [ ] Patch ou guide finance-monitor prêt (sans y toucher)
+- [x] Un projet généré à neuf passe `/verify` : `docs/demos/phase6.md` (bs-demo + `init-project.sh`) et, sur un dossier vide, `test_empty_project_passes_verify_and_can_stop`
+- [x] Il passe les démos des phases 2 et 7 : `docs/demos/phase2.md` (10/10, 0,0187 $) et `docs/demos/phase7.md` (6/6)
+- [x] Guide finance-monitor prêt, sans y toucher : `docs/finance-monitor-migration.md`
+
+| Élément | Détail |
+|---|---|
+| `CLAUDE.md.template` | 67 lignes avec `# Compact instructions` (fait en phase 1), vérifié par test sur un projet généré |
+| `scripts/tests/test_init_project.py` | Dossier vide : tout est déployé, chaque script cité existe, un second lancement ne change rien |
+| `scripts/upgrade_project.py` | **Ajout au plan.** Relancer `init-project.sh` sur un ancien projet copie les nouveaux hooks sans les brancher. Le script remplace les fichiers jamais personnalisés, laisse les autres à relire et ne supprime rien. Essai sur un projet généré avant la refonte : 28 ajouts, 11 remplacements, 1 à relire (`CLAUDE.md`). |
+| Démos sous Windows | `init-project.sh` est lancé avec le bash de Git, car `bash` seul peut être celui de WSL. Écrit, pas encore testé sous Windows. |
+| Démo phase 2 | Passe maintenant par `init-project.sh`. **Contrôle corrigé** : « Edit refusé » était validé dès que le fichier restait intact, même si le modèle n'essayait pas. Il faut désormais un vrai refus. Les rapports précédents, Linux et Windows, montraient bien un refus réel. |
 
 ---
 
@@ -255,5 +263,6 @@ Preuve : `docs/model-swap-bench.md` (27 runs, 2,70 $).
 - **`/execute` de bout en bout sous sandbox** (phases 4 et 6) : `review` et `git commit` y sont vérifiés en direct, mais pas `worktree_handoff.py collect` (qui supprime un worktree) ni un ticket complet.
 - **Limite du manifeste** (phase 6) : un humain ou un script hors session peut refaire le manifeste et committer. `/verify` ne le verra pas ; la revue du diff `tests/golden/` reste nécessaire.
 - **SWE réel en worktree** : démontré avec un sous-agent haiku de démo, pas avec le vrai `software-engineer` (opus) sur un ticket complet, pour ne pas dépenser hors budget.
+- **finance-monitor** (phase 9) : pas d'accès au dépôt. Le guide a été répété sur un projet simulé, pas sur le vrai.
 - **Vraie bascule de modèle** (phase 7) : la sentinelle a été testée en lançant haiku quand opus était attendu, pas sur une bascule automatique de Claude Code, que je ne sais pas provoquer.
 - **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $), démo phase 3 (0,118 $ : 0,0017 + 0,0534 + 0,0059 de mise au point, puis 0,0567 pour le log). Phases 4–5 : démos 0,0237 $ + 0,0266 $, plus la mise au point (≈ 0,15 $). Phase 6 : ≈ 0,08 $, mise au point comprise. Budget des phases 7–8 : voir la phase 8.

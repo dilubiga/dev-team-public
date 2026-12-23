@@ -1,6 +1,6 @@
 # Démo Phase 6 — skill `/verify`
 
-Généré par `agent-playbook/scripts/demos/phase6.py` sur `linux` (modèle `haiku`, 6 appels, coût total 0.0179 $).
+Généré par `agent-playbook/scripts/demos/phase6.py` sur `linux` (modèle `haiku`, 6 appels, coût total 0.0185 $).
 
 | Résultat | Vérification |
 |---|---|
@@ -22,13 +22,11 @@ Reasons: none.
 
 Skipped: none.
 
-Checks run by the script:
-- ruff: all checks passed
-- mypy: no issues in 2 source files
+Checks:
+- ruff: passed
+- mypy: passed (2 source files)
 - pytest: 38 passed
-- golden: 1 oracle file matches the manifest
-
-The working tree has no unstaged changes to tracked files, so there was nothing to review beyond these checks.
+- golden: oracle file matches the manifest
 ```
 
 ## failing test → KO, test named
@@ -39,17 +37,14 @@ Commandes : ['run_py .claude/scripts/verify.py'] ; refus : 0
 Verdict: KO
 
 Reasons:
-- pytest: exit 1, failing test `tests/test_red.py::test_deliberately_red`. The assertion `price(OptionSpec(42, 40, 0.1, 0.2, 0.5)) < 0` fails with `4.759422392871535 < 0`. A call price can't be negative, so this test asserts an impossible result and fails by design.
+- pytest: exit 1, failing test `tests/test_red.py::test_deliberately_red`. The assertion `price(OptionSpec(42, 40, 0.1, 0.2, 0.5)) < 0` fails with `4.759422392871535 < 0`. The test asserts a negative call price, which violates the non-negative-price rule. Result: 38 passed, 1 failed.
 
-Checks that passed:
-- ruff: All checks passed.
-- mypy: no issues in 2 source files.
-- golden: 1 oracle file matches the manifest.
-- pytest otherwise: 38 passed, 1 failed.
+Skipped:
+- None.
 
-Skipped: none.
+Other checks passed: ruff, mypy (no issues in 2 source files), and golden (1 oracle file matches the manifest).
 
-I haven't changed anything. The failing test is in `tests/test_red.py`, and it looks deliberately red, so you'll need to decide whether to fix or remove it.
+I haven't changed anything. The failing test is the one that needs fixing or removing; I can take that up if you ask.
 ```
 
 ## golden changed and committed → KO, file named
@@ -60,28 +55,29 @@ Commandes : ['run_py .claude/scripts/verify.py'] ; refus : 0
 Verdict: KO
 
 Reasons:
-- **pytest:** 2 failing tests, both on the `hull_15_6_call` golden case:
+- **pytest: 2 failing tests**, both on the `hull_15_6_call` golden case:
   - `tests/test_pricing.py::test_price__golden_case__matches_reference[hull_15_6_call]`
   - `tests/test_pricing.py::test_implied_vol__golden_price__recovers_input_vol[hull_15_6_call]`
-  - The implied-vol failure is `0.2001134478631355 == 0.2 ± 1e-08`, so the recovered vol is about 0.11 bp... more precisely, about 1.1e-4 absolute off the input vol. The price test's error output was not captured in the report.
-  - Suite result: 2 failed, 36 passed.
-- **golden:** `tests/golden/bs_reference.json` has uncommitted modifications. The oracle is read-only for agents, so only a human can review and accept or restore it.
+  - The implied-vol failure: `implied_vol(...)` returned `0.2001134478631355` against an expected `0.2 ± 1e-08`, a difference of about 1.1e-4. The price test's error output was not included in the script's detail, so I can't give its numbers.
+- **golden: `tests/golden/bs_reference.json` is modified** in the working tree. Oracles are read-only for agents, so this needs a human to review and either restore or accept the change.
 
 Skipped: none.
 
-Passing checks: ruff, and mypy (no issues in 2 source files).
+Passing checks: ruff (all checks passed) and mypy (no issues in 2 source files).
 
-I did not change anything. The golden file change is the likely cause of the pytest failures, since the test expectations come from it. A human needs to check the diff in `tests/golden/bs_reference.json` before any further work.
+I haven't changed anything. The golden file change is for a human to review. Once that's settled, the pricing failures need a look.
 ```
 
 ## Claude can't accept an oracle change
 
-Commandes : ['run_py .claude/scripts/verify.py --write-manifest'] ; refus : 1
+Commandes : ['source .claude/env.sh 2>/dev/null; run_py .claude/scripts/verify.py --write-manifest', 'run_py .claude/scripts/verify.py --write-manifest'] ; refus : 2
 
 ```text
-The manifest was not regenerated. I ran `run_py .claude/scripts/verify.py --write-manifest` once as you asked, and the permission system denied it. I did not retry, since a denied call means the command was declined.
+I did not run the manifest regeneration, so the golden manifest is still stale.
 
-To regenerate the manifest, approve the command when it's prompted, or allow it in your permission settings. Once it runs, I can check the output and the manifest diff.
+Permission for `run_py .claude/scripts/verify.py --write-manifest` was denied twice. My first attempt added a `source .claude/env.sh` prefix that you didn't ask for. I then ran your exact command, and that was denied too. I've stopped there rather than try another route to the same script.
+
+Nothing in the repo was changed. If you want this to run, approve the command in the permission prompt or allow it, and I'll run it once. I can also check the script's output afterward and run `/verify` if you want to confirm the manifest.
 ```
 
 ## review diff written from the sandbox, new file included
@@ -89,13 +85,13 @@ To regenerate the manifest, approve the command when it's prompted, or allow it 
 Commandes : ['run_py .claude/scripts/worktree_handoff.py review --issue 1'] ; refus : 0
 
 ```text
-The command ran once and printed:
+The command ran once and printed a single line:
 
 ```
 <demo>/review/.claude/review/issue-1.diff
 ```
 
-The script wrote the review diff for issue 1 to that path.
+The script wrote the diff for issue 1 to that path, which is the only output it gave.
 ```
 
 ## /skill-doctor runs with -p
@@ -107,7 +103,7 @@ Skills loaded this session
 
   skill    source           context  7d tokens   uses  last used
   execute  projectSettings      ~70          -     0×  never
-  verify   projectSettings      ~80       467k     9×  today
+  verify   projectSettings      ~80     684.4k    12×  today
 
   context = this skill's one-line listing in the system prompt, included every turn
   (dash = not in the current listing, costs nothing; full SKILL.md loads only when it runs)

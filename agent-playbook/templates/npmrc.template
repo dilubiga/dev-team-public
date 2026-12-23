@@ -1,0 +1,15 @@
+# .npmrc — supply-chain defaults for a project that uses npm (verified with npm 10.9).
+# Install scripts (preinstall/install/postinstall) are how Shai-Hulud-style worms
+# run: with them off, a compromised package must be imported to act. Packages
+# that really need a build step (esbuild, sharp, …) are rebuilt explicitly:
+#   npm rebuild <package>
+ignore-scripts=true
+# Lockfile is the contract: exact versions, and `npm ci` (never `npm install`) in CI.
+save-exact=true
+package-lock=true
+# Never put a token here (it ends up committed). CI uses a short-lived token from
+# the environment, e.g. //registry.npmjs.org/:_authToken=${NPM_TOKEN}
+#
+# Release cooldown: npm 10 only has `before=<date>` (a fixed date, not a rolling
+# window). Newer npm, pnpm (minimumReleaseAge), Yarn and Bun have rolling
+# cooldowns: not verified in this repo, check your version's docs.

@@ -1,4 +1,4 @@
-"""PreToolUse (Bash) guard: oracles are read-only, for everyone.
+"""PreToolUse (Bash) guard: oracles and agent/CI/editor configuration are read-only, for everyone.
 
 Registered in .claude/settings.json (not per agent), so it also covers the
 main session. Oracle paths are the globs in `.claude/oracles.txt` (one per
@@ -33,6 +33,35 @@ from _hooklib import (
 )
 
 DEFAULT_GLOBS = ("tests/golden/**",)
+# Agent and editor configuration: where a supply-chain worm (Shai-Hulud and
+# variants) persists so that it re-runs when the project is opened (hooks,
+# MCP servers, agent prompts, VS Code tasks) or in CI (workflows). Always
+# protected, whatever .claude/oracles.txt says, and not configurable from the
+# project, so an agent cannot unprotect them by editing a file. Mirrored by
+# deny Edit/Write rules in settings.json.template.
+AGENT_CONFIG_GLOBS = (
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".claude/hooks/**",
+    ".claude/agents/**",
+    ".claude/skills/**",
+    ".claude/commands/**",
+    ".claude/rules/**",
+    ".claude/env.sh",
+    ".claude/lib/**",
+    ".claude/scripts/**",
+    ".claude/oracles.txt",
+    ".mcp.json",
+    "CLAUDE.md",
+    ".github/workflows/**",
+    ".github/copilot-instructions.md",
+    ".github/instructions/**",
+    ".vscode/tasks.json",
+    ".vscode/settings.json",
+    ".vscode/launch.json",
+    ".npmrc",
+    ".worktreeinclude",
+)
 ALL_ARGS_WRITE = frozenset({"mv", "rm", "unlink", "shred", "truncate", "tee", "touch", "rmdir"})
 DEST_WRITE = frozenset({"cp", "install", "ln", "rsync", "scp"})
 GIT_PATH_WRITES = frozenset({"checkout", "restore", "rm", "mv", "clean", "stash"})
@@ -115,7 +144,17 @@ def main() -> int:
         return 0
     root = project_dir(payload)
     cwd = Path(payload.get("cwd") or root)
-    reason = check_command((payload.get("tool_input") or {}).get("command") or "", root, cwd, load_globs(root))
+    command = (payload.get("tool_input") or {}).get("command") or ""
+    reason = check_command(command, root, cwd, list(AGENT_CONFIG_GLOBS))
+    if reason is not None:
+        print(
+            f"[guard:config] Blocked: {reason}. Agent, CI and editor configuration is changed by a human only: "
+            "it is where supply-chain malware hides to re-run on the next session or CI build. Describe the "
+            "change you need in your report instead.",
+            file=sys.stderr,
+        )
+        return 2
+    reason = check_command(command, root, cwd, load_globs(root))
     if reason is None:
         return 0
     print(

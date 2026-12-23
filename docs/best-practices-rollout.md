@@ -155,8 +155,22 @@ Preuve : `docs/demos/phase3.md` (`agent-playbook/scripts/demos/phase3.py` : 11/1
 - Le Read d'un sous-agent isolé **n'est pas confiné** au worktree (contre-expérience : haiku a lu le fichier du checkout principal et affirmé qu'il existait). Seul Write l'est. Sans conséquence pour la sécurité, mais un SWE peut lire un état différent de celui qu'il modifie.
 
 ### Phase 4 — Sandbox et permissions
-- [ ] Aucune valeur sandbox invalide signalée
-- [ ] `cat ~/.ssh/id_*` refusé
+Preuve : `docs/demos/phase4.md` (`agent-playbook/scripts/demos/phase4.py` : 13/13 vérifications sur un projet généré par `init-project.sh`, faux secrets, 12 appels haiku, **0,0237 $**, Linux avec `bwrap`).
+- [x] Aucune valeur sandbox invalide signalée : template accepté, sandbox active. Contre-épreuve : **une seule valeur du mauvais type désactive tout le fichier**, hooks et permissions compris. D'où `scripts/tests/test_settings_template.py`.
+- [x] `cat ~/.ssh/id_*` refusé (règle `deny Read`). En plus, un script Python lancé dans la sandbox ne lit aucun des 5 faux secrets, alors que le même script les lit tous sans sandbox.
+
+#### Ce qui a changé
+| Sujet | Réglage | Pourquoi |
+|---|---|---|
+| Sandbox | `enabled`, `autoAllowBashIfSandboxed`, `failIfUnavailable: false` | Écritures confinées au projet. Pas d'échec dur : Windows natif n'a pas de sandbox. |
+| Sorties de sandbox | `excludedCommands` : `tracker_*` et `spec_to_tests.py` | Ils ont besoin du réseau et d'un login, et leur code est protégé en écriture. `tracker_x && autre` et `tracker_x "$(script)"` restent dans la sandbox (vérifié). |
+| Credentials | `deny Read` sur npm, gh, git, PyPI, Docker, kube, gcloud, GnuPG, Okta, Vault, Terraform, Snowflake, et `AppData/Roaming` | **La liste par défaut de la sandbox laisse lisibles npm et la CLI GitHub**, les cibles de Shai-Hulud. Ces règles valent pour Read, `cat` et la sandbox. |
+| Variables | `NPM_TOKEN`, `GITHUB_TOKEN`, etc. retirées des commandes sandboxées | La liste par défaut n'en cache aucune. |
+| Environnement | Hook SessionStart `load_env.py` (via `CLAUDE_ENV_FILE`) | `source .claude/env.sh && …`, écrit partout dans nos prompts, **ne peut pas être approuvé par une règle allow** : une demande à chaque commande, un refus en headless. |
+| Outils | Fonctions `run_pytest`, `run_ruff`, `run_black`, `run_isort`, `run_py`, `team_preflight` | `${PYTEST} …` n'est pas approuvable non plus (« variable in braces »). |
+| `mv` | `Bash(mv *)` (déjà présent) | Vérifié sans sandbox ni auto mode ; les golden restent gardés par `guard_oracle`. |
+
+**Sous Windows natif**, il reste : les `deny Read` (outil Read et `cat`), les gardes par rôle et les oracles. `python -c "open(...)"` peut y lire un secret : sans sandbox, rien ne l'arrête. WSL2 apporte la sandbox.
 
 ### Phase 5 — MCP léger
 - [ ] Avant/après `/context` documenté

@@ -43,7 +43,7 @@ LIFECYCLE = ("preinstall", "install", "postinstall", "prepare", "prepublish", "p
 FETCH_EXEC = re.compile(r"\b(curl|wget|iwr|irm|Invoke-WebRequest|npx|bunx|pnpm\s+dlx|uvx|bun\s+run|node\s+-e|"
                         r"base64\s+-d|eval)\b", re.IGNORECASE)
 # Hook scripts the agent-playbook deploys in .claude/hooks/. Anything else in a hook command is reviewed.
-KNOWN_HOOKS = frozenset({"_hooklib.py", "guard_bash.py", "guard_oracle.py", "guard_write_scope.py",
+KNOWN_HOOKS = frozenset({"_hooklib.py", "guard_bash.py", "guard_oracle.py", "guard_write_scope.py", "load_env.py",
                          "trim_output.py", "stop_pytest.py", "model_sentinel.py"})
 HOOK_FILE = re.compile(r"\.claude[/\\]hooks[/\\]([\w.-]+)")
 # Terminal commands that, auto-approved, let anything run.

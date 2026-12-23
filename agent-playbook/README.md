@@ -433,7 +433,9 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 |---|---|---|
 | **Tool lists** | `tools:` in each agent's frontmatter | The tester has no Edit/Write; the refactoring reviewer has no Edit. "Never fixes code" is a capability, not a request. |
 | **Guard hook** | `hooks/guard_bash.py`, wired per agent via frontmatter `hooks:` | Runs before every Bash call. Policy depends on the role (table below). |
-| **Team permissions** | `.claude/settings.json` (from `templates/settings.json.template`) | Applies to everyone in the project, human included: routine toolchain allowed; push / `rm` / `gh` / `az` / installs ask first; force-push, hard reset, `--no-verify` and secret files (`.env`, keys, `~/.ssh`, cloud CLI creds) denied. |
+| **Team permissions** | `.claude/settings.json` (from `templates/settings.json.template`) | Applies to everyone in the project, human included: routine toolchain allowed; push / `rm` / `gh` / `az` / installs ask first; force-push, hard reset, `--no-verify` and secret files (`.env`, keys, `~/.ssh`, cloud, npm, GitHub and git credentials) denied. |
+| **Sandbox** (macOS, Linux, WSL2) | `sandbox` in the same file | Bash can only write inside the project and can't read those credentials, whatever the program. **Not available on native Windows**, where the layers above are all you have. |
+| **Environment hook** | `hooks/load_env.py` (SessionStart) | Loads `.claude/env.sh` into every Bash command, so agents call `tracker_*` and `run_pytest` plainly and allow rules can match them. |
 
 **Guard hook policy:**
 

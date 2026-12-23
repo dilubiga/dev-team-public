@@ -35,7 +35,7 @@ Apply these rules when generating or refactoring code and tests.
 
 ## Linting & Formatting
 
-- Run `${RUFF} --fix`, `${BLACK}`, and `${ISORT}` before commits.
+- Run `run_ruff check --fix .`, `run_black .`, and `run_isort .` before commits.
 - Keep the codebase lint-clean at all times.
 
 ## Performance

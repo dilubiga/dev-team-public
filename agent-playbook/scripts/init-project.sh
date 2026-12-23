@@ -228,13 +228,14 @@ copy_if_absent \
 # Deploy the hooks (Python only, so they run the same on Windows):
 #   guard_bash.py    per-agent PreToolUse guard, wired in each agent's frontmatter
 #   guard_oracle.py  PreToolUse Bash: blocks writes to the globs in .claude/oracles.txt
+#   load_env.py      SessionStart: loads env.sh (tracker_*, run_pytest, ...) into every Bash command
 #   trim_output.py   PostToolUse Bash: shortens long pytest output Claude sees
 #   stop_pytest.py   Stop: refuses to end the turn while the suite is red
-# The last three are declared in .claude/settings.json. Claude Code only runs
+# All but the two guards wired per agent are declared in .claude/settings.json. Claude Code only runs
 # project hooks once the folder is trusted (accept the trust prompt on first launch).
 HOOKS_DST="${TARGET_DIR}/.claude/hooks"
 mkdir_if_absent "${HOOKS_DST}"
-for hook_file in _hooklib.py guard_bash.py guard_oracle.py guard_write_scope.py trim_output.py stop_pytest.py; do
+for hook_file in _hooklib.py guard_bash.py guard_oracle.py guard_write_scope.py load_env.py trim_output.py stop_pytest.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/hooks/${hook_file}" "${HOOKS_DST}/${hook_file}"
 done
 

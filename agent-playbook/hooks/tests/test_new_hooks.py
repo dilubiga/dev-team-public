@@ -187,7 +187,7 @@ def test_trim_leaves_short_or_non_pytest_output_alone(tmp_path: Path, command: s
     assert result.returncode == 0 and result.stdout == ""
 
 
-@pytest.mark.parametrize("command", ["pytest -x", "${PYTEST} -q", "source .claude/env.sh && python3 -m pytest"])
+@pytest.mark.parametrize("command", ["pytest -x", "run_pytest -q", "${PYTEST} -q", "source .claude/env.sh && python3 -m pytest"])
 def test_trim_recognises_pytest_spellings(tmp_path: Path, command: str) -> None:
     stdout = "\n".join(str(i) for i in range(300))
     expanded = command.replace("${PYTEST}", "python -m pytest")

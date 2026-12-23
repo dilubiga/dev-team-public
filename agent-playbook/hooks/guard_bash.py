@@ -51,7 +51,7 @@ DANGEROUS_RM_TARGETS = frozenset({"/", "/*", "~", "~/", "~/*", ".", "./", "..", 
 
 ALLOWED_PROGRAMS = frozenset(
     {"cd", "pwd", "ls", "cat", "head", "tail", "wc", "grep", "rg", "find", "echo", "printf",
-     "test", "[", "true", "false", "date", "check_toolchain", "sort", "uniq", "diff"}
+     "test", "[", "true", "false", "date", "check_toolchain", "team_preflight", "sort", "uniq", "diff"}
 )
 READ_ONLY_GIT = frozenset({"status", "diff", "log", "show", "rev-parse", "ls-files", "blame", "branch"})
 
@@ -60,7 +60,11 @@ CREDENTIAL_PATH = re.compile(
     r"|(^|[/~=])\.(aws|azure|gnupg|okta|snowflake)(/|$)"
     r"|\.config/(gcloud|gh)(/|$)"
     r"|(^|/)\.vault-token$|(^|/)\.terraformrc$|\.terraform\.d/credentials"
-    r"|(^|/)\.netrc$|(^|/)\.git-credentials$"
+    r"|(^|/)\.netrc$|(^|/)\.git-credentials$|(^|/)\.pypirc$"
+    # Home only: a project's own .npmrc holds settings, not tokens.
+    r"|^(~|\$HOME|\$\{HOME\}|(/[a-z])?/(home|Users)/[^/]+|[A-Za-z]:/Users/[^/]+|/root)/\.npmrc$"
+    r"|(^|/)\.docker/config\.json$|(^|[/~=])\.kube(/|$)"
+    r"|AppData/Roaming/(gcloud|GitHub CLI)(/|$)"
     r"|(^|/)\.env(\.(?!example$|sample$|template$)[^/]+)?$"
 )
 
@@ -160,7 +164,7 @@ PUBLISHERS: dict[str, frozenset[str]] = {
     "cargo": frozenset({"publish", "login"}),
 }
 LOCKED_FLAGS = frozenset({"--locked", "--frozen", "--offline"})
-PYTHONS = frozenset({"python", "python3", "py", "${py}", "$py"})
+PYTHONS = frozenset({"run_py", "python", "python3", "py", "${py}", "$py"})
 PIPE_TO_SHELL = re.compile(
     r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|;&]*\|\s*(?:sudo\s+)?"
     r"(?:(?:ba|z|da|k)?sh|python3?|node|perl|ruby|iex|Invoke-Expression|pwsh|powershell)\b",
@@ -215,7 +219,7 @@ def check_allowlisted(prog: str, args: list[str], role: str) -> Verdict | None:
             return None
     return Verdict(
         "deny",
-        f"The {role} agent has no execution rights beyond `source .claude/env.sh`, `tracker_*` verbs and "
+        f"The {role} agent has no execution rights beyond `tracker_*` verbs and "
         f"read-only inspection (`{prog}` is not one of them). Write files with the Write/Edit tools; "
         "ask the orchestrator for anything else.",
     )
@@ -240,7 +244,7 @@ def check_words(words: list[str], role: str) -> Verdict | None:
         return Verdict(
             "deny",
             f"Agents call the tracker through `tracker_*` verbs, never `{prog}` directly "
-            "(source .claude/env.sh first). If no verb covers what you need, stop and report it.",
+            "(loaded from .claude/env.sh). If no verb covers what you need, stop and report it.",
         )
     if prog == "git":
         return check_git(args, role)

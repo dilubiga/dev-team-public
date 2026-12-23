@@ -33,39 +33,14 @@ Before starting, verify:
    #           oncall-engineer.md, technical-writer.md, refactoring-reviewer.md
    ```
 
-4. **Source the project env and verify the toolchain:**
+4. **Verify the toolchain and the tracker backend:**
    ```bash
-   if [[ ! -f .claude/env.sh ]]; then
-       echo "EXECUTE BLOCKED: .claude/env.sh not found. Re-run init-project.sh to regenerate."
-       exit 1
-   fi
-   source .claude/env.sh
-   if ! check_toolchain; then
-       echo "EXECUTE BLOCKED: Python toolchain incomplete (see warnings above)."
-       echo "Install the missing tools with: ${PIP} install pytest ruff black isort"
-       exit 1
-   fi
-   if [[ -z "${TRACKER_BACKEND:-}" ]]; then
-       echo "EXECUTE BLOCKED: TRACKER_BACKEND not set. Check the 'tracker:' line in CLAUDE.md."
-       exit 1
-   fi
-   echo "Toolchain OK — PY=${PY}  PYTEST='${PYTEST}'  TRACKER_BACKEND=${TRACKER_BACKEND}"
+   team_preflight
    ```
 
-   Sourcing `env.sh` auto-loads `.claude/project.env` and the tracker dispatcher. Every agent the orchestrator spawns inherits this environment, so the `tracker_*` verbs are available everywhere downstream. **Do not skip this step** — a green preflight is the single source of truth that tests can actually be executed this session.
+   It must print `Toolchain OK`. If it prints `EXECUTE BLOCKED`, relay the message and stop. If it says `command not found`, the SessionStart hook did not load `.claude/env.sh`: the folder is not trusted yet, or `.claude/settings.json` predates `load_env.py`. Tell the user and stop.
 
-5. **Verify backend authentication.** The `tracker_*` verbs themselves return exit code 2 with a clear message when their backend's required env / auth is missing, so the easiest preflight is to make a cheap read call and check the exit code:
-   ```bash
-   if ! tracker_list_issues --count >/dev/null 2>&1; then
-       echo "EXECUTE BLOCKED: tracker backend '${TRACKER_BACKEND}' is not usable."
-       case "${TRACKER_BACKEND}" in
-         github-issues)  echo "  → Verify: gh auth status; check GH_OWNER / GH_REPO / GH_PROJECT_ID in .claude/project.env." ;;
-         azure-boards)   echo "  → Verify: az account show; az extension list | grep azure-devops; check AZ_ORG / AZ_PROJECT in .claude/project.env." ;;
-         file)           echo "  → Verify: tracker/ directory exists in the project root." ;;
-       esac
-       exit 1
-   fi
-   ```
+5. **Never prefix commands with `source .claude/env.sh &&`.** The hook loads it into every Bash command, for you and for the agents you spawn. **Do not skip step 4**: a green preflight is the single source of truth that tests can actually be executed this session.
 
 6. **Scan the backlog:**
    ```bash
@@ -130,7 +105,7 @@ Process issues sequentially within a batch (not in parallel).
 Route back to SWE:
 
 ```bash
-PATCH="$(${PY} .claude/scripts/worktree_handoff.py path --issue {NUMBER})"
+PATCH="$(run_py .claude/scripts/worktree_handoff.py path --issue {NUMBER})"
 claude --agent .claude/agents/software-engineer.md \
   "Fix rework on issue #{NUMBER}. Read the latest QA Report or PM Rejection comment for specific failures. Handoff patch: ${PATCH:-none}"
 ```
@@ -180,7 +155,7 @@ After SWE runs:
 The software-engineer runs with `isolation: worktree`: its changes are in a temporary worktree, not in this checkout. Read the `Worktree:` line of its latest Implementation Report and bring the changes back (they stay uncommitted, as before):
 
 ```bash
-${PY} .claude/scripts/worktree_handoff.py collect --issue {NUMBER} --worktree "<Worktree: path>"
+run_py .claude/scripts/worktree_handoff.py collect --issue {NUMBER} --worktree "<Worktree: path>"
 ```
 
 - It prints a JSON summary (files, patch path) and removes the worktree. If the path is this checkout (isolation did not apply, e.g. the agent was launched with `claude --agent`), it does nothing.
@@ -271,7 +246,7 @@ git commit -m "[ISSUE-{NUMBER}] brief description"
 Then drop the issue's handoff patch and review diff, and close the issue:
 
 ```bash
-${PY} .claude/scripts/worktree_handoff.py clean --issue {NUMBER}
+run_py .claude/scripts/worktree_handoff.py clean --issue {NUMBER}
 rm -f .claude/review/issue-{NUMBER}.diff
 tracker_close_issue --id {NUMBER} --comment "Implemented, documented, and committed."
 ```

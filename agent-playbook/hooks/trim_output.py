@@ -25,7 +25,7 @@ def runs_pytest(command: str) -> bool:
         return "pytest" in command
     for words in commands:
         prog = program(words[0])
-        if prog in ("pytest", "py.test") or ("pytest" in words[1:3] and "-m" in words[1:3]):
+        if prog in ("pytest", "py.test", "run_pytest") or ("pytest" in words[1:3] and "-m" in words[1:3]):
             return True
     return False
 

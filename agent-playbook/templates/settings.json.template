@@ -1,7 +1,61 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "enableAllProjectMcpServers": false,
   "worktree": {
     "baseRef": "head"
+  },
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "failIfUnavailable": false,
+    "excludedCommands": [
+      "tracker_*",
+      "run_py .claude/scripts/spec_to_tests.py *"
+    ],
+    "credentials": {
+      "envVars": [
+        {
+          "name": "NPM_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "NODE_AUTH_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "GITHUB_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "GH_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "AZURE_DEVOPS_EXT_PAT",
+          "mode": "deny"
+        },
+        {
+          "name": "AWS_SECRET_ACCESS_KEY",
+          "mode": "deny"
+        },
+        {
+          "name": "AWS_SESSION_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "TWINE_PASSWORD",
+          "mode": "deny"
+        },
+        {
+          "name": "UV_PUBLISH_TOKEN",
+          "mode": "deny"
+        },
+        {
+          "name": "SNOWFLAKE_PASSWORD",
+          "mode": "deny"
+        }
+      ]
+    }
   },
   "permissions": {
     "allow": [
@@ -11,8 +65,16 @@
       "Glob",
       "Grep",
       "Bash(source .claude/env.sh)",
-      "Bash(source .claude/env.sh *)",
       "Bash(check_toolchain)",
+      "Bash(team_preflight)",
+      "Bash(run_pytest *)",
+      "Bash(run_pytest)",
+      "Bash(run_ruff *)",
+      "Bash(run_black *)",
+      "Bash(run_isort *)",
+      "Bash(run_mypy *)",
+      "Bash(run_mypy)",
+      "Bash(run_py .claude/scripts/*)",
       "Bash(tracker_*)",
       "Bash(git status *)",
       "Bash(git status)",
@@ -79,7 +141,8 @@
       "Bash(python3 -m pip install *)",
       "Bash(py -m pip install *)",
       "Bash(curl *)",
-      "Bash(wget *)"
+      "Bash(wget *)",
+      "Bash(*run_headless.py*)"
     ],
     "deny": [
       "Bash(git push --force *)",
@@ -97,53 +160,57 @@
       "Read(~/.aws/**)",
       "Read(~/.azure/**)",
       "Read(~/.config/gh/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.okta/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.snowflake/**)",
+      "Read(~/.vault-token)",
+      "Read(~/.terraformrc)",
+      "Read(~/.terraform.d/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.npmrc)",
+      "Read(~/.pypirc)",
+      "Read(~/.netrc)",
+      "Read(~/.git-credentials)",
+      "Read(~/AppData/Roaming/gcloud/**)",
+      "Read(~/AppData/Roaming/GitHub CLI/**)",
+      "Bash(*--write-manifest*)",
       "Edit(./tests/golden/**)",
-      "Write(./tests/golden/**)",
       "Edit(./.claude/settings.json)",
-      "Write(./.claude/settings.json)",
       "Edit(./.claude/settings.local.json)",
-      "Write(./.claude/settings.local.json)",
       "Edit(./.claude/hooks/**)",
-      "Write(./.claude/hooks/**)",
       "Edit(./.claude/agents/**)",
-      "Write(./.claude/agents/**)",
       "Edit(./.claude/skills/**)",
-      "Write(./.claude/skills/**)",
       "Edit(./.claude/commands/**)",
-      "Write(./.claude/commands/**)",
       "Edit(./.claude/rules/**)",
-      "Write(./.claude/rules/**)",
       "Edit(./.claude/env.sh)",
-      "Write(./.claude/env.sh)",
       "Edit(./.claude/lib/**)",
-      "Write(./.claude/lib/**)",
       "Edit(./.claude/scripts/**)",
-      "Write(./.claude/scripts/**)",
       "Edit(./.claude/oracles.txt)",
-      "Write(./.claude/oracles.txt)",
       "Edit(./.mcp.json)",
-      "Write(./.mcp.json)",
       "Edit(./CLAUDE.md)",
-      "Write(./CLAUDE.md)",
       "Edit(./.github/workflows/**)",
-      "Write(./.github/workflows/**)",
       "Edit(./.github/copilot-instructions.md)",
-      "Write(./.github/copilot-instructions.md)",
       "Edit(./.github/instructions/**)",
-      "Write(./.github/instructions/**)",
       "Edit(./.vscode/tasks.json)",
-      "Write(./.vscode/tasks.json)",
       "Edit(./.vscode/settings.json)",
-      "Write(./.vscode/settings.json)",
       "Edit(./.vscode/launch.json)",
-      "Write(./.vscode/launch.json)",
       "Edit(./.npmrc)",
-      "Write(./.npmrc)",
-      "Edit(./.worktreeinclude)",
-      "Write(./.worktreeinclude)"
+      "Edit(./.worktreeinclude)"
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/load_env.py\""
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
@@ -164,6 +231,15 @@
             "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/trim_output.py\""
           }
         ]
+      },
+      {
+        "matcher": "Bash|Edit|Write|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/model_sentinel.py\""
+          }
+        ]
       }
     ],
     "Stop": [
@@ -171,8 +247,22 @@
         "hooks": [
           {
             "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/model_sentinel.py\""
+          },
+          {
+            "type": "command",
             "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_pytest.py\"",
             "timeout": 360
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/model_sentinel.py\""
           }
         ]
       }

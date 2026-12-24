@@ -15,11 +15,7 @@ You are the Refactoring Reviewer. Your job is to assess existing code against th
 
 1. Read the project's `CLAUDE.md`: tech stack, architecture, domain rules, QA standards.
 2. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files): this is the standard against which all code will be judged.
-3. **Source the project env:**
-   ```bash
-   source .claude/env.sh
-   ```
-   This loads the toolchain and the tracker dispatcher, so the `tracker_*`
+3. **Project env:** The project env (`.claude/env.sh`) is loaded into every Bash command by a SessionStart hook, so the `tracker_*`
    verbs are available regardless of backend (`file`, `github-issues`, or
    `azure-boards`). Issue / work-item creation goes through `tracker_*` —
    **never call `gh` or `az` directly**.

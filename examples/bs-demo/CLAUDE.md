@@ -11,9 +11,9 @@ dev team end to end. Its oracle is an independent 50-digit implementation, so nu
 Python ≥ 3.10, stdlib only at runtime (`math`); pytest, ruff, mypy (strict). `mpmath` only for `tools/make_golden.py`.
 
 ## Commands
-<!-- Always source the toolchain first: `source .claude/env.sh` -->
-- Test: `${PYTEST} -q`
-- Lint / format: `${RUFF} check . && ${BLACK} --check . && ${ISORT} --check .`
+<!-- `run_*` and `tracker_*` come from .claude/env.sh, loaded by a SessionStart hook. In your own terminal: `source .claude/env.sh` -->
+- Test: `run_pytest -q`
+- Lint / format: `run_ruff check . && run_black --check . && run_isort --check .`
 - Verify before committing: `/verify`
 - Run the pipeline: `/execute`
 

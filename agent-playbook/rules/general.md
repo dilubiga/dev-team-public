@@ -2,37 +2,35 @@
 
 ## Toolchain: `.claude/env.sh` (REQUIRED)
 
-Every project bootstrapped from the agent-playbook has a `.claude/env.sh` that resolves the Python toolchain uniformly across hosts (notably Git Bash on Windows, where `pytest` and `ruff` are often not on PATH but `py` is). **Any agent or skill that runs tests, linters, or `pip` must source it first:**
+`.claude/env.sh` resolves the Python toolchain the same way on every host (notably Git Bash on Windows, where `pytest` and `ruff` are often not on PATH) and defines the `tracker_*` verbs.
 
-```bash
-source .claude/env.sh
-```
+- **Claude Code**: a SessionStart hook loads it into every Bash command. Call the functions plainly. Never write `source .claude/env.sh && …`: Claude Code can't approve that form from an allow rule.
+- **Copilot or your own terminal**: run `source .claude/env.sh` once per shell first.
 
-After sourcing, use these environment variables in every command — never the bare binary name:
+Use these functions, never the bare binary name:
 
-| Variable  | Use for                           |
-|-----------|-----------------------------------|
-| `${PY}`   | Any direct Python invocation      |
-| `${PYTEST}` | Running tests                   |
-| `${RUFF}` | Lint checks and autofix           |
-| `${BLACK}` | Formatting                       |
-| `${ISORT}` | Import sorting                   |
-| `${PIP}`  | Installing dependencies           |
+| Function | Use for |
+|---|---|
+| `run_pytest` | Running tests: `run_pytest --tb=short -v` |
+| `run_ruff` | Lint checks and autofix: `run_ruff check .` |
+| `run_black` / `run_isort` | Formatting, import sorting: `run_black --check .` |
+| `run_mypy` | Type checks, when the project configures mypy |
+| `run_py` | Any direct Python invocation |
+| `check_toolchain` | Non-zero if pytest, ruff, black or isort is missing |
 
-Example:
-```bash
-${PYTEST} --tb=short -v
-${RUFF} check .
-${BLACK} --check .
-```
+(`${PY}`, `${PYTEST}`, `${RUFF}`, `${BLACK}`, `${ISORT}`, `${MYPY}` and `${PIP}` still exist for shell scripts.)
 
-The env file also exposes a `check_toolchain` function that returns non-zero if any of pytest/ruff/black/isort is not importable by `${PY}`. The `/execute` orchestrator calls this in pre-flight and hard-fails the pipeline if anything is missing — so if you are an agent being spawned by `/execute`, you can trust that the toolchain works.
+`/execute` runs `team_preflight` first and stops the pipeline if anything is missing, so an agent spawned by `/execute` can trust that the toolchain works.
 
-**If `source .claude/env.sh` fails, or if a command like `${PYTEST} --version` fails inside your agent session, do not fall back to static review or manual verification. Emit a BLOCKED message and halt** — fixing the environment is on-call's job, not the SWE's or the QA tester's.
+**If `source .claude/env.sh` fails, or if a command like `run_pytest --version` fails inside your agent session, do not fall back to static review or manual verification. Emit a BLOCKED message and halt** — fixing the environment is on-call's job, not the SWE's or the QA tester's.
 
 ## Tracker
 
 Issue / task state goes through the `tracker_*` verbs (loaded by `.claude/env.sh`), never through `gh` or `az` directly. The same verbs work in file, GitHub and Azure modes.
+
+## MCP servers
+
+Prefer the `tracker_*` verbs and local CLIs to an MCP server. In headless runs, always pass `--strict-mcp-config`: `claude -p` starts the servers of a project's `.mcp.json` without asking.
 
 ## Asking for Clarification
 

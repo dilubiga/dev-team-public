@@ -9,10 +9,10 @@ Copy this directory to `agent-playbook/skills/<your-skill>/` and edit. Then:
 
 1. Update the YAML frontmatter (`name:` and `description:`).
 2. Replace the body below with the skill's actual logic.
-3. Run `bash agent-playbook/scripts/init-project.sh /path/to/test-project quant-finance` and confirm the skill is copied to `.claude/commands/<your-skill>.md`.
+3. Run `bash agent-playbook/scripts/init-project.sh /path/to/test-project quant-finance` and confirm the skill is copied to `.claude/skills/<your-skill>/SKILL.md`.
 4. Invoke it from Claude Code with `/<your-skill>`.
 
-The deployed skill becomes a slash command. Claude Code reads slash commands from `.claude/commands/` only — `init-project.sh` deploys every `skills/*/SKILL.md` automatically (skipping directories whose name starts with `_`).
+The deployed skill becomes a slash command. `init-project.sh` deploys every `skills/*/SKILL.md` automatically (skipping directories whose name starts with `_`).
 
 ---
 
@@ -29,11 +29,9 @@ If the skill is meant to be invoked by another skill (e.g. as a sub-routine), sa
 Every pipeline-driving skill should:
 
 1. Read `CLAUDE.md` and verify the configuration the skill depends on (tracker mode, agent_variant, batch_size, QA standards, skills path).
-2. Source `.claude/env.sh` (loads toolchain + project.env + the `tracker_*` dispatcher).
-3. Run `check_toolchain` if the skill executes tests / lints.
-4. If the skill talks to the issue tracker, do a cheap `tracker_list_issues --count` probe and bail with per-backend remediation guidance if it fails.
+2. Run `team_preflight`: it checks the toolchain and the tracker backend, and prints what to fix. `.claude/env.sh` is already loaded by the SessionStart hook; never write `source … &&`.
 
-See [`skills/execute/SKILL.md`](../execute/SKILL.md) for a fully worked example of these four checks.
+See [`skills/execute/SKILL.md`](../execute/SKILL.md) for a fully worked example.
 
 ---
 

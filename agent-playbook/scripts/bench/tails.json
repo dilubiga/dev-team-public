@@ -1,0 +1,50 @@
+{
+  "generator": "scripts/bench/make_tails.py (mpmath, 50 digits)",
+  "cases": [
+    {
+      "id": "tail_call_7_sigma",
+      "inputs": {
+        "spot": 100.0,
+        "strike": 200.0,
+        "rate": 0.02,
+        "vol": 0.2,
+        "maturity": 0.25,
+        "dividend": 0.0,
+        "kind": "call"
+      },
+      "price": "5.8318139138285057235e-12",
+      "delta": "4.2023905869512341295e-12",
+      "vega": "1.464987622781101868e-9"
+    },
+    {
+      "id": "tail_put_7_sigma",
+      "inputs": {
+        "spot": 200.0,
+        "strike": 100.0,
+        "rate": 0.02,
+        "vol": 0.2,
+        "maturity": 0.25,
+        "dividend": 0.0,
+        "kind": "put"
+      },
+      "price": "2.8374560157344081583e-12",
+      "delta": "-1.0218308318745652273e-12",
+      "vega": "7.3249381139055093399e-10"
+    },
+    {
+      "id": "tail_call_10_sigma",
+      "inputs": {
+        "spot": 100.0,
+        "strike": 300.0,
+        "rate": 0.02,
+        "vol": 0.22,
+        "maturity": 0.25,
+        "dividend": 0.01,
+        "kind": "call"
+      },
+      "price": "2.0299026308215184912e-23",
+      "delta": "1.8849855683898768037e-23",
+      "vega": "9.4330437205228863196e-21"
+    }
+  ]
+}

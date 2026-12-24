@@ -1,0 +1,208 @@
+"""Run ``claude -p`` unattended, with limits, a log line and an honest exit code.
+
+    python .claude/scripts/run_headless.py --model sonnet --permission-mode default \\
+        --max-turns 15 --max-budget-usd 0.50 --agent oncall-engineer "Why is CI red?"
+
+Always passed to Claude: ``--max-turns``, ``--max-budget-usd``, an explicit
+``--permission-mode`` (never bypassPermissions), ``--output-format json`` and
+``--strict-mcp-config`` (otherwise a project's ``.mcp.json`` servers start
+without asking). CLAUDE_EXPECTED_MODEL is set for model_sentinel.py.
+
+One line per run goes to ``logs/headless.jsonl``: status, reasons, cost, turns,
+models. The prompt is logged as a hash only.
+
+Exit codes:
+    0  finished
+    1  error: is_error, limit reached, timeout, crash, unreadable output
+    2  usage error (argparse)
+    3  blocked: a tool call was refused, or the answer says "... BLOCKED"
+    4  the answer came from another model than the one asked for
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+LOG = logging.getLogger("run_headless")
+PERMISSION_MODES = ("default", "acceptEdits", "plan", "dontAsk", "auto")
+BLOCKED = re.compile(r"^\W*(?:[A-Z]+ )+BLOCKED\b", re.MULTILINE)
+EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4}
+
+
+@dataclass(frozen=True)
+class RunConfig:
+    """Limits and options of one run. Limits have no default on purpose."""
+
+    model: str
+    max_turns: int
+    max_budget_usd: float
+    permission_mode: str
+    agent: str = ""
+    label: str = ""
+    timeout_s: int = 1800
+    allow_denials: bool = False
+    extra: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.max_turns < 1 or self.max_budget_usd <= 0 or self.timeout_s < 1:
+            raise ValueError("max_turns, max_budget_usd and timeout_s must be positive")
+        if self.permission_mode not in PERMISSION_MODES:
+            raise ValueError(f"permission_mode must be one of {', '.join(PERMISSION_MODES)}")
+
+    def command(self) -> list[str]:
+        """The claude command line; the prompt goes through stdin."""
+        cmd = ["claude", "-p", "--model", self.model, "--max-turns", str(self.max_turns),
+               "--max-budget-usd", str(self.max_budget_usd), "--permission-mode", self.permission_mode,
+               "--output-format", "json", "--strict-mcp-config"]
+        return [*cmd, *(("--agent", self.agent) if self.agent else ()), *self.extra]
+
+
+@dataclass(frozen=True)
+class RunRecord:
+    """What is logged for one run."""
+
+    ts: str
+    label: str
+    agent: str
+    model: str
+    models_used: tuple[str, ...]
+    status: str
+    exit_code: int
+    reasons: tuple[str, ...]
+    cost_usd: float
+    num_turns: int
+    duration_s: float
+    session_id: str
+    prompt_sha256: str
+
+
+def parse_output(stdout: str) -> dict[str, Any] | None:
+    """The result object. Claude Code may print warning lines before it."""
+    for line in reversed(stdout.strip().splitlines()):
+        try:
+            data = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, list):
+            data = next((e for e in reversed(data) if isinstance(e, dict) and e.get("type") == "result"), None)
+        if isinstance(data, dict) and data.get("type") == "result":
+            return data
+    return None
+
+
+def same_model(expected: str, actual: str) -> bool:
+    """Same rule as model_sentinel.matches (hooks and scripts deploy to separate folders)."""
+    want, got = (re.sub(r"\[.*\]$", "", m.strip().lower()) for m in (expected, actual))
+    if want.startswith("claude-"):
+        return bool(re.fullmatch(re.escape(want) + r"(-\d{8})?", got))
+    return want in got.split("-")
+
+
+def classify(data: dict[str, Any] | None, returncode: int, stderr: str, cfg: RunConfig) -> tuple[str, list[str]]:
+    """(status, reasons). An error wins over a block, a block over a wrong model."""
+    if data is None:
+        return "error", [f"no JSON result (exit {returncode}): {stderr.strip()[-300:]}"]
+    reasons = []
+    if data.get("is_error") or data.get("subtype", "success") != "success" or returncode != 0:
+        reasons.append(f"{data.get('subtype') or 'error'} (exit {returncode}): "
+                       f"{str(data.get('result') or data.get('errors') or '')[:300]}")
+        return "error", reasons
+    if not cfg.allow_denials:
+        for denial in data.get("permission_denials") or []:
+            tool_input = denial.get("tool_input") or {}
+            what = tool_input.get("command") or tool_input.get("file_path") or ""
+            reasons.append(f"refused: {denial.get('tool_name')} {str(what)[:120]}".strip())
+    marker = BLOCKED.search(str(data.get("result") or ""))
+    if marker:
+        reasons.append(f"the answer says: {marker.group(0).strip()}")
+    if reasons:
+        return "blocked", reasons
+    used = list(data.get("modelUsage") or {})
+    if used and not any(same_model(cfg.model, m) for m in used):
+        return "wrong_model", [f"asked for {cfg.model}, answered by {', '.join(used)}"]
+    return "ok", []
+
+
+def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tuple[RunRecord, str]:
+    """Run once. Returns the record (also appended to ``log``) and Claude's answer."""
+    started = time.monotonic()
+    env = {**os.environ, "CLAUDE_EXPECTED_MODEL": cfg.model}
+    data: dict[str, Any] | None = None
+    try:
+        proc = subprocess.run(cfg.command(), cwd=cwd, env=env, input=prompt, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=cfg.timeout_s, check=False)
+        data = parse_output(proc.stdout)
+        status, reasons = classify(data, proc.returncode, proc.stderr or proc.stdout, cfg)
+    except subprocess.TimeoutExpired:
+        status, reasons = "error", [f"timeout after {cfg.timeout_s}s; cost unknown"]
+    except OSError as exc:
+        status, reasons = "error", [f"cannot start claude: {exc}"]
+    data = data or {}
+    record = RunRecord(
+        ts=datetime.now(timezone.utc).isoformat(timespec="seconds"), label=cfg.label, agent=cfg.agent,  # noqa: UP017 (Python 3.10)
+        model=cfg.model, models_used=tuple(data.get("modelUsage") or ()), status=status,
+        exit_code=EXIT_CODES[status], reasons=tuple(reasons), cost_usd=float(data.get("total_cost_usd") or 0.0),
+        num_turns=int(data.get("num_turns") or 0), duration_s=round(time.monotonic() - started, 1),
+        session_id=str(data.get("session_id") or ""), prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest()[:16])
+    if log is not None:
+        append(log, record)
+    return record, str(data.get("result") or "")
+
+
+def append(log: Path, record: RunRecord) -> None:
+    """One JSON line. A new log folder ignores itself in git."""
+    if not log.parent.exists():
+        log.parent.mkdir(parents=True)
+        (log.parent / ".gitignore").write_text("*\n", encoding="utf-8")
+    with log.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(asdict(record), ensure_ascii=False) + "\n")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("prompt", nargs="?", help="omit to read it from stdin")
+    parser.add_argument("--model", required=True, help="alias or full model ID (exact version)")
+    parser.add_argument("--max-turns", type=int, required=True)
+    parser.add_argument("--max-budget-usd", type=float, required=True)
+    parser.add_argument("--permission-mode", choices=PERMISSION_MODES, required=True)
+    parser.add_argument("--agent", default="")
+    parser.add_argument("--label", default="", help="free text for the log")
+    parser.add_argument("--timeout", type=int, default=1800, help="seconds")
+    parser.add_argument("--allow-denials", action="store_true", help="a refused tool call is not a failure")
+    parser.add_argument("--settings", default="", help="passed to claude")
+    parser.add_argument("--allowed-tools", nargs="*", default=[], help="passed to claude")
+    parser.add_argument("--log", type=Path, default=Path("logs") / "headless.jsonl")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="run_headless: %(message)s")
+    extra = (["--settings", args.settings] if args.settings else []) + (
+        ["--allowedTools", *args.allowed_tools] if args.allowed_tools else [])
+    try:
+        cfg = RunConfig(args.model, args.max_turns, args.max_budget_usd, args.permission_mode, args.agent, args.label,
+                        args.timeout, args.allow_denials, tuple(extra))
+    except ValueError as exc:
+        parser.error(str(exc))
+    prompt = args.prompt if args.prompt is not None else sys.stdin.read()
+    if not prompt.strip():
+        parser.error("empty prompt")
+    record, answer = run(prompt, cfg, Path.cwd(), args.log)
+    sys.stdout.write(answer + "\n")
+    LOG.info("%s, %d turn(s), %.4f $%s", record.status, record.num_turns, record.cost_usd,
+             "".join(f"\n  - {r}" for r in record.reasons))
+    return record.exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

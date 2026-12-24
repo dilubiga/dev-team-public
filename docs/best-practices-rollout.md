@@ -155,38 +155,114 @@ Preuve : `docs/demos/phase3.md` (`agent-playbook/scripts/demos/phase3.py` : 11/1
 - Le Read d'un sous-agent isolé **n'est pas confiné** au worktree (contre-expérience : haiku a lu le fichier du checkout principal et affirmé qu'il existait). Seul Write l'est. Sans conséquence pour la sécurité, mais un SWE peut lire un état différent de celui qu'il modifie.
 
 ### Phase 4 — Sandbox et permissions
-- [ ] Aucune valeur sandbox invalide signalée
-- [ ] `cat ~/.ssh/id_*` refusé
+Preuve : `docs/demos/phase4.md` (`agent-playbook/scripts/demos/phase4.py` : 13/13 vérifications sur un projet généré par `init-project.sh`, faux secrets, 12 appels haiku, **0,0237 $**, Linux avec `bwrap`).
+- [x] Aucune valeur sandbox invalide signalée : template accepté, sandbox active. Contre-épreuve : **une seule valeur du mauvais type désactive tout le fichier**, hooks et permissions compris. D'où `scripts/tests/test_settings_template.py`.
+- [x] `cat ~/.ssh/id_*` refusé (règle `deny Read`). En plus, un script Python lancé dans la sandbox ne lit aucun des 5 faux secrets, alors que le même script les lit tous sans sandbox.
+
+#### Ce qui a changé
+| Sujet | Réglage | Pourquoi |
+|---|---|---|
+| Sandbox | `enabled`, `autoAllowBashIfSandboxed`, `failIfUnavailable: false` | Écritures confinées au projet. Pas d'échec dur : Windows natif n'a pas de sandbox. |
+| Sorties de sandbox | `excludedCommands` : `tracker_*` et `spec_to_tests.py` | Ils ont besoin du réseau et d'un login, et leur code est protégé en écriture. `tracker_x && autre` et `tracker_x "$(script)"` restent dans la sandbox (vérifié). |
+| Credentials | `deny Read` sur npm, gh, git, PyPI, Docker, kube, gcloud, GnuPG, Okta, Vault, Terraform, Snowflake, et `AppData/Roaming` | **La liste par défaut de la sandbox laisse lisibles npm et la CLI GitHub**, les cibles de Shai-Hulud. Ces règles valent pour Read, `cat` et la sandbox. |
+| Variables | `NPM_TOKEN`, `GITHUB_TOKEN`, etc. retirées des commandes sandboxées | La liste par défaut n'en cache aucune. |
+| Environnement | Hook SessionStart `load_env.py` (via `CLAUDE_ENV_FILE`) | `source .claude/env.sh && …`, écrit partout dans nos prompts, **ne peut pas être approuvé par une règle allow** : une demande à chaque commande, un refus en headless. |
+| Outils | Fonctions `run_pytest`, `run_ruff`, `run_black`, `run_isort`, `run_py`, `team_preflight` | `${PYTEST} …` n'est pas approuvable non plus (« variable in braces »). |
+| `mv` | `Bash(mv *)` (déjà présent) | Vérifié sans sandbox ni auto mode ; les golden restent gardés par `guard_oracle`. |
+
+**Sous Windows natif**, il reste : les `deny Read` (outil Read et `cat`), les gardes par rôle et les oracles. `python -c "open(...)"` peut y lire un secret : sans sandbox, rien ne l'arrête. WSL2 apporte la sandbox.
 
 ### Phase 5 — MCP léger
-- [ ] Avant/après `/context` documenté
+Preuve : `docs/demos/phase5.md` (`agent-playbook/scripts/demos/phase5.py`, 0,0266 $).
+- [x] Avant/après `/context` documenté : **21,6k → 23,6k tokens, soit +2k, pas une baisse**
+
+| Mesure | Résultat |
+|---|---|
+| Outils MCP vus par les 7 rôles, serveur de 10 outils connecté | **0** : leur liste `tools:` les filtre |
+| Coût de ces 10 outils dans la session principale | 1,9k tokens en « deferred », total +0,1k seulement |
+| Fichiers mémoire (CLAUDE.md + rules) | 1,6k → 3,3k : `general.md` et `supply-chain.md` se chargent maintenant à chaque session. Avant, les standards n'étaient chargés que si l'agent allait lire `copilot-instructions.md`. |
+
+Écarts signalés :
+- **`mcpServers: {}` dans les rôles : pas fait.** La doc dit que ce champ *ajoute* des serveurs. Il n'en retire aucun, et `tools:` suffit.
+- **`enableAllProjectMcpServers: false` ne bloque pas `claude -p`** : le serveur du `.mcp.json` démarre quand même, même dans un dossier non approuvé. Le réglage est gardé pour l'interactif. En headless, il faut `--strict-mcp-config` (ou `disabledMcpjsonServers`) : le wrapper de la phase 7 devra l'imposer.
 
 ### Phase 6 — Skill `verify`
-- [ ] `/verify` sur une branche propre → OK
-- [ ] `/verify` avec un test cassé volontairement → KO avec la bonne raison
+Preuve : `docs/demos/phase6.md` (`agent-playbook/scripts/demos/phase6.py`, 6 appels haiku sur des projets générés par `init-project.sh`, Linux).
+- [x] `/verify` sur une branche propre → `Verdict: OK` (ruff, mypy, pytest, golden)
+- [x] `/verify` avec un test cassé volontairement → `Verdict: KO`, test nommé
+- [x] En plus : golden modifié **et committé** → KO, fichier nommé
+- [x] En plus : Claude ne peut pas valider lui-même un changement d'oracle (`--write-manifest` refusé par une règle deny ; le script refuse aussi dès qu'il voit `CLAUDECODE`)
+- [x] `/skill-doctor` fonctionne avec `-p` : `execute` et `verify` chargées, ≈ 70 et ≈ 80 tokens par tour
+
+#### Ce qui a changé
+| Élément | Détail |
+|---|---|
+| `scripts/verify.py` | Verdict JSON unique, code de sortie 0 ou 1. Un contrôle sauté est toujours signalé : mypy sans configuration, projet sans test, projet sans oracle. |
+| `tests/golden/MANIFEST.sha256` | Empreintes des fichiers de `.claude/oracles.txt`, insensibles à CRLF/LF (checkout Windows). Un oracle modifié sans être committé est aussi KO, même si le manifeste a été refait. Celui de `bs-demo` a été créé par Claude avec `sha256sum`, golden inchangé depuis `main` : **à relire par un humain**. |
+| `/execute`, étape 2g | Lance `verify.py` avant de proposer le commit. Un KO renvoie en rework ; un oracle modifié arrête le pipeline. |
+| Skills | Déployées dans `.claude/skills/<nom>/`. Écart au plan : pas de double copie dans `.claude/commands/`, car la doc dit que le skill gagne. Les copies des projets existants ne sont pas touchées. |
+
+- `/verify` remplace la commande du même nom fournie par Claude Code (qui lance l'application), comme le permet la doc.
+- **Régression de la phase 4 trouvée et corrigée** : dans la sandbox, les chemins protégés (`.npmrc`, `.mcp.json`, `.bashrc`…) apparaissent comme des fichiers non suivis, le temps de la commande. `git add -N .` et `git add -A` échouent dessus, ce qui privait `/execute` du diff à relire. `worktree_handoff.py` n'ajoute plus que de vrais fichiers (`review`, `collect`).
 
 ### Phase 7 — Headless et observabilité
-- [ ] Un run headless de démo produit une ligne de log
-- [ ] Rapport par modèle produit
-- [ ] Code de sortie correct
+Preuve : `docs/demos/phase7.md` (`agent-playbook/scripts/demos/phase7.py`, 4 appels haiku sur un projet généré, 0,0208 $, Linux).
+- [x] Un run headless de démo produit une ligne de log (`logs/headless.jsonl`)
+- [x] Rapport par modèle et par rôle produit, sous-agent `qa-reviewer` inclus
+- [x] Code de sortie correct : 0 (fini), 3 (commande interdite), 1 (limite de tours). Le 4 (mauvais modèle) et le délai dépassé ne sont pas déclenchés en direct ; le 4 est couvert par un test unitaire.
+- [x] En plus : run haiku avec `CLAUDE_EXPECTED_MODEL=opus` → la sentinelle avertit une fois, sans boucle
+
+#### Choix
+| Sujet | Décision |
+|---|---|
+| Événements de la sentinelle | `Stop` et `PostToolUse` comme demandé, plus `SubagentStop` : sans lui, pas de rapport par rôle. |
+| Modèle attendu | Session principale : `CLAUDE_EXPECTED_MODEL` (sinon, simple journal). Sous-agent : le `model:` de son fichier, car un `qa-reviewer` haiku est normal dans une session opus. |
+| Alias ou identifiant | `opus` accepte tous les opus. Pour repérer un retour vers un opus **plus ancien** (ton cas « cryptanalyse »), il faut l'identifiant complet. |
+| `PostToolUse` | Avertit une fois par session, rôle et modèle ; l'exit 2 n'annule pas l'outil déjà exécuté. |
+| `run_headless.py` | Impose aussi `--strict-mcp-config` (phase 5) et refuse `bypassPermissions`. Le prompt n'est journalisé que sous forme d'empreinte. |
+| Règles `deny Write(...)` | Retirées du template (22), **la doc gagne** : Claude Code avertit à chaque démarrage qu'elles sont sans effet et que `Edit(...)` couvre tous les outils d'écriture. Vérifié en direct sans hooks : Write reste refusé sur `tests/golden/`, `.npmrc` et `.github/workflows/`, et un fichier ordinaire passe. |
+| Journaux | Hors git : `.claude/.gitignore` (nouveau, déployé) et `logs/.gitignore`. |
 
 ### Phase 8 — Banc « model swap »
-- [ ] Tableau markdown dans `docs/`
-- [ ] Tolérances numériques documentées
+Preuve : `docs/model-swap-bench.md` (27 runs, 2,70 $).
+- [x] Tableau markdown dans `docs/` : réussite et coût par tâche réussie, 3 modèles × 3 tâches × 3 répétitions
+- [x] Tolérances documentées : prix et Greeks en relatif 1e-8, volatilité implicite en absolu 1e-6
+
+| Modèle | Réussite | Coût par tâche réussie |
+|---|---|---|
+| haiku | 9/9 | 0,010 $ |
+| sonnet | 9/9 | 0,086 $ |
+| opus | 9/9 | 0,203 $ |
+
+- **Le banc sature** : tout le monde a 100 %. Il compare les coûts et sert d'alarme de non-régression, mais ne classe pas les modèles sur un travail difficile. Je ne change donc aucun modèle de rôle sur cette base.
+- Trois cas à 7–10 écarts-types ont été ajoutés au golden set : la formule de `bs-demo` (`1 + erf`) y perd ses chiffres significatifs, et le correcteur le voit (9/12, test unitaire). `bs-demo` n'est pas modifié : son golden set ne couvre pas ces cas.
+- Budget des phases 7–8 : ≈ 2,85 $ sur 5 $, essais et démos compris.
 
 ### Phase 9 — Propagation
-- [ ] Un projet généré à neuf passe `/verify`
-- [ ] Il passe les démos des phases 2 et 7
-- [ ] Patch ou guide finance-monitor prêt (sans y toucher)
+- [x] Un projet généré à neuf passe `/verify` : `docs/demos/phase6.md` (bs-demo + `init-project.sh`) et, sur un dossier vide, `test_empty_project_passes_verify_and_can_stop`
+- [x] Il passe les démos des phases 2 et 7 : `docs/demos/phase2.md` (10/10, 0,0187 $) et `docs/demos/phase7.md` (6/6)
+- [x] Guide finance-monitor prêt, sans y toucher : `docs/finance-monitor-migration.md`
+
+| Élément | Détail |
+|---|---|
+| `CLAUDE.md.template` | 67 lignes avec `# Compact instructions` (fait en phase 1), vérifié par test sur un projet généré |
+| `scripts/tests/test_init_project.py` | Dossier vide : tout est déployé, chaque script cité existe, un second lancement ne change rien |
+| `scripts/upgrade_project.py` | **Ajout au plan.** Relancer `init-project.sh` sur un ancien projet copie les nouveaux hooks sans les brancher. Le script remplace les fichiers jamais personnalisés, laisse les autres à relire et ne supprime rien. Essai sur un projet généré avant la refonte : 28 ajouts, 11 remplacements, 1 à relire (`CLAUDE.md`). |
+| Démos sous Windows | `init-project.sh` est lancé avec le bash de Git, car `bash` seul peut être celui de WSL. Écrit, pas encore testé sous Windows. |
+| Démo phase 2 | Passe maintenant par `init-project.sh`. **Contrôle corrigé** : « Edit refusé » était validé dès que le fichier restait intact, même si le modèle n'essayait pas. Il faut désormais un vrai refus. Les rapports précédents, Linux et Windows, montraient bien un refus réel. |
 
 ---
 
 ## Ce que je n'ai pas pu vérifier
 *(complété au fil des phases)*
 
-- **Exécution sous Windows** (phase 2) : toutes les démos ont tourné sous Linux. Non vérifiés : que `python` désigne bien Python 3 sur ton poste (et pas l'alias du Microsoft Store), que Git Bash transmet `$CLAUDE_PROJECT_DIR` avec des chemins `C:\…` que Python accepte, et que `|| exit 2` est interprété si Claude Code retombe sur PowerShell (pas de Git Bash). Test à faire chez toi : `python agent-playbook/scripts/demos/phase2.py --offline`.
+- **Exécution sous Windows** : la démo de la phase 2 est **passée sur le poste Windows** le 2026-12-23 (9/9, 4 appels haiku, 0,0272 $, Python 3.12), une fois `python` ajouté au PATH (seul `py` existait). `python`, `$CLAUDE_PROJECT_DIR` et `|| exit 2` y fonctionnent. Restent à lancer sous Windows : `demos/phase3.py` à `phase7.py`. En particulier, le comportement de `sandbox.enabled: true` sous Windows natif n'est pas documenté : on attend au pire un avertissement (`failIfUnavailable: false`), à confirmer.
 - **Hooks de projet en dossier « trusted »** (phase 2) : les démos passent les hooks par `--settings`, parce que le classifieur m'a refusé de marquer un dossier comme trusted. Le chemin normal (`.claude/settings.json` d'un projet trusted) n'a pas été exécuté.
 - **Hooks de frontmatter** (`guard_bash.py --role …`) : couverts par 112 tests unitaires, pas par un run d'agent réel (même raison : trust).
-- **Bash d'un sous-agent isolé en headless** (phase 3) : dans la démo, les appels Bash du sous-agent en worktree ont été refusés alors que `Bash(git rev-parse *)` figurait dans `--allowedTools`. Pas investigué. Risque : un `/execute` lancé en headless (`claude -p`) avec un SWE isolé pourrait ne pas pouvoir lancer pytest. En interactif, ce serait une demande de permission. À tester sur ton poste avant d'automatiser.
+- **Bash d'un sous-agent isolé en headless** : risque levé en phase 4. Avec le template actuel, un sous-agent `isolation: worktree` lance `pwd`, `run_pytest -q tests` (38 tests verts) et `git rev-parse` sans refus, avec et sans sandbox (run manuel, 2 appels, 0,011 $). Le refus vu dans la démo de la phase 3 se reproduit toujours avec les réglages de cette démo ; sa cause exacte n'est pas identifiée.
+- **`/execute` de bout en bout sous sandbox** (phases 4 et 6) : `review` et `git commit` y sont vérifiés en direct, mais pas `worktree_handoff.py collect` (qui supprime un worktree) ni un ticket complet.
+- **Limite du manifeste** (phase 6) : un humain ou un script hors session peut refaire le manifeste et committer. `/verify` ne le verra pas ; la revue du diff `tests/golden/` reste nécessaire.
 - **SWE réel en worktree** : démontré avec un sous-agent haiku de démo, pas avec le vrai `software-engineer` (opus) sur un ticket complet, pour ne pas dépenser hors budget.
-- **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $), démo phase 3 (0,118 $ : 0,0017 + 0,0534 + 0,0059 de mise au point, puis 0,0567 pour le log). Les 5 $ des phases 7–8 sont intacts.
+- **finance-monitor** (phase 9) : pas d'accès au dépôt. Le guide a été répété sur un projet simulé, pas sur le vrai.
+- **Vraie bascule de modèle** (phase 7) : la sentinelle a été testée en lançant haiku quand opus était attendu, pas sur une bascule automatique de Claude Code, que je ne sais pas provoquer.
+- **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $), démo phase 3 (0,118 $ : 0,0017 + 0,0534 + 0,0059 de mise au point, puis 0,0567 pour le log). Phases 4–5 : démos 0,0237 $ + 0,0266 $, plus la mise au point (≈ 0,15 $). Phase 6 : ≈ 0,08 $, mise au point comprise. Budget des phases 7–8 : voir la phase 8.

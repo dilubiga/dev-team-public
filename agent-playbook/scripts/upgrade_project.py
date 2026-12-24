@@ -56,7 +56,7 @@ def content(path: Path) -> bytes:
 
 def known_blobs() -> frozenset[str]:
     """Every file version in the playbook's history. A shallow clone knows fewer: more to review."""
-    out = subprocess.run(["git", "rev-list", "--objects", "--all"], cwd=PLAYBOOK, capture_output=True, text=True,
+    out = subprocess.run(["git", "rev-list", "--objects", "--all"], cwd=PLAYBOOK, capture_output=True,
                          encoding="utf-8", check=True).stdout
     return frozenset(line.split(" ", 1)[0] for line in out.splitlines())
 
@@ -80,7 +80,8 @@ def make_plan(project: Path, reference: Path, blobs: frozenset[str]) -> Plan:
 
 
 def is_clean(project: Path) -> bool:
-    proc = subprocess.run(["git", "status", "--porcelain"], cwd=project, capture_output=True, text=True, check=False)
+    proc = subprocess.run(["git", "status", "--porcelain"], cwd=project, capture_output=True,
+                          encoding="utf-8", errors="replace", check=False)
     return proc.returncode == 0 and not proc.stdout.strip()
 
 

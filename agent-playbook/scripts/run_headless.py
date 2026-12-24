@@ -142,7 +142,7 @@ def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tupl
     env = {**os.environ, "CLAUDE_EXPECTED_MODEL": cfg.model}
     data: dict[str, Any] | None = None
     try:
-        proc = subprocess.run(cfg.command(), cwd=cwd, env=env, input=prompt, capture_output=True, text=True,
+        proc = subprocess.run(cfg.command(), cwd=cwd, env=env, input=prompt, capture_output=True,
                               encoding="utf-8", errors="replace", timeout=cfg.timeout_s, check=False)
         data = parse_output(proc.stdout)
         status, reasons = classify(data, proc.returncode, proc.stderr or proc.stdout, cfg)

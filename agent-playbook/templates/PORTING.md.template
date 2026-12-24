@@ -41,6 +41,7 @@ tracker/
 
 Before the team can run, the host machine must have:
 
+- [ ] **Claude Code 2.1.345 or later** (`claude --version`): older versions don't give hooks the model name, so `model_sentinel.py` can't see a model switch
 - [ ] **Python toolchain available**: `python` / `python3` / `py` on PATH (or installed at one of the locations probed by `env.sh:_find_python`)
 - [ ] **`pytest`, `ruff`, `black`, `isort` installed** in that interpreter (verifiable via `source .claude/env.sh && check_toolchain`)
 - [ ] **Superpowers skills present** at the path declared by `${SUPERPOWERS_SKILLS_DIR}` in `project.env` — each subdirectory should contain a `SKILL.md`

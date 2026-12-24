@@ -17,6 +17,9 @@ version, needed to catch a fall back to an *older* opus).
 Exit 2 on Stop keeps the turn open once, so Claude tells the user; with
 ``stop_hook_active`` the hook only records. On PostToolUse it warns once per
 session, role and model, and never undoes the tool call.
+
+Claude Code sends ``model`` to hooks since 2.1.345. Without it the sentinel is
+blind: it records ``model: null`` and tells the user once per session.
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ from typing import Any
 from _hooklib import project_dir, read_payload
 
 LOG_FILE = Path(".claude") / "model-log.jsonl"
+BLIND = ("[model:sentinel] this Claude Code version does not tell hooks which model answers, so a model switch "
+         "would go unnoticed. Update to 2.1.345 or later: claude update")
 
 
 def matches(expected: str, actual: str) -> bool:
@@ -51,16 +56,16 @@ def role_model(root: Path, role: str) -> str | None:
     return found.group(1) if found and found.group(1) != "inherit" else None
 
 
-def already_warned(log: Path, record: dict[str, Any]) -> bool:
+def seen(log: Path, record: dict[str, Any], *keys: str, mismatch: bool = False) -> bool:
+    """True if the log already has a record with the same ``keys`` (and a mismatch, if asked)."""
     if not log.is_file():
         return False
-    keys = ("session_id", "role", "model")
     for line in log.read_text(encoding="utf-8").splitlines():
         try:
             old = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if old.get("mismatch") and all(old.get(k) == record[k] for k in keys):
+        if (old.get("mismatch") or not mismatch) and all(old.get(k) == record[k] for k in keys):
             return True
     return False
 
@@ -70,7 +75,7 @@ def main() -> int:
     payload = read_payload()
     model = payload.get("model")
     if not isinstance(model, str) or not model:
-        return 0  # nothing to compare: never block on a payload change
+        model = None  # nothing to compare: never block on a payload change
     root = project_dir(payload)
     role = str(payload.get("agent_type") or "main")
     expected = role_model(root, role) if payload.get("agent_id") else os.environ.get("CLAUDE_EXPECTED_MODEL")
@@ -83,14 +88,18 @@ def main() -> int:
         "model": model,
         "context_window_size": (payload.get("context_window") or {}).get("context_window_size"),
         "expected": expected or None,
-        "mismatch": bool(expected) and not matches(expected, model),
+        "mismatch": bool(expected and model) and not matches(expected, model),
     }
     log = root / LOG_FILE
     quiet = bool(payload.get("stop_hook_active")) or (
-        event == "PostToolUse" and record["mismatch"] and already_warned(log, record))
+        event == "PostToolUse" and record["mismatch"]
+        and seen(log, record, "session_id", "role", "model", mismatch=True))
+    blind = model is None and not seen(log, record, "session_id", "model")
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(record) + "\n")
+    if blind:
+        json.dump({"systemMessage": BLIND}, sys.stdout)
     if not record["mismatch"] or quiet:
         return 0
     print(f"[model:sentinel] {role} is running on `{model}`, expected `{expected}`. The session was probably "

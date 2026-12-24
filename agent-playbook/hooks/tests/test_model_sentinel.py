@@ -70,5 +70,10 @@ def test_subagent_is_compared_with_its_own_role(tmp_path: Path) -> None:
     assert (ok.returncode, bad.returncode, other.returncode) == (0, 2, 0)
 
 
-def test_missing_model_never_blocks(tmp_path: Path) -> None:
-    assert run(tmp_path, "Stop", "opus", model=None).returncode == 0
+def test_missing_model_never_blocks_but_is_said_once(tmp_path: Path) -> None:
+    first = run(tmp_path, "Stop", "opus", model=None)
+    second = run(tmp_path, "PostToolUse", "opus", model=None, session_id=log(tmp_path)[0]["session_id"])
+    assert (first.returncode, second.returncode) == (0, 0)
+    assert "2.1.345" in json.loads(first.stdout)["systemMessage"]
+    assert second.stdout == ""
+    assert [(r["model"], r["mismatch"]) for r in log(tmp_path)] == [(None, False)] * 2

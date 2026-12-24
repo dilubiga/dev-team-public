@@ -292,7 +292,7 @@ tracker_azure_list_issues() {
         (\$tags | map(select(. as \$x | [
             \"needs-grooming\",\"ready-for-dev\",\"in-progress\",\"ready-for-qa\",
             \"ready-for-acceptance\",\"ready-for-docs\",\"rework-needed\",\"backlog\",\"blocked\"
-        ] | index(\$x)) | not | not) | .[0] // (.fields[\"System.State\"] | ascii_downcase)) as \$state |
+        ] | index(\$x))) | .[0] // (.fields[\"System.State\"] | ascii_downcase)) as \$state |
         (\$tags | map(select(startswith(\"role-\"))) | .[0] // \"-\" | sub(\"^role-\";\"\")) as \$role |
         ((.fields[\"Microsoft.VSTS.Common.Priority\"] // 4) | (
             if . == 1 then \"high\"
@@ -324,8 +324,8 @@ tracker_azure_view_issue() {
         ($tags | map(select(. as $x | [
             "needs-grooming","ready-for-dev","in-progress","ready-for-qa",
             "ready-for-acceptance","ready-for-docs","rework-needed","backlog","blocked"
-        ] | index($x)) | not | not) | .[0] // (.fields["System.State"] | ascii_downcase)) as $state |
-        "TITLE: \(.fields["System.Title"])\nSTATE: \($state)\nROLE:  \($role)\nPRIORITY: \($prio)\nTAGS: \($tags | join(\",\"))\n---\n\(.fields["System.Description"] // "")"
+        ] | index($x))) | .[0] // (.fields["System.State"] | ascii_downcase)) as $state |
+        "TITLE: \(.fields["System.Title"])\nSTATE: \($state)\nROLE:  \($role)\nPRIORITY: \($prio)\nTAGS: \($tags | join(","))\n---\n\(.fields["System.Description"] // "")"
     '
 }
 

@@ -392,3 +392,25 @@ def test_block_then_unblock_uses_sentinel_to_restore_role(az_sandbox):
     bodies = [json.loads(c[c.index("--body") + 1])["text"] for c in rest_posts]
     assert any("tracker:previous-role=swe" in b for b in bodies)
     assert any(b == "need clarification" for b in bodies)
+
+
+WORK_ITEM = {"id": 9, "fields": {"System.Title": "Lorem", "System.Description": "Ipsum", "System.State": "Active",
+                                 "System.Tags": "type-feature; ready-for-qa; role-qa",
+                                 "Microsoft.VSTS.Common.Priority": 1}}
+
+
+def test_list_issues_prints_the_state_name(az_sandbox):
+    env, _, responses, _ = az_sandbox
+    write_responses(responses, {"boards query": json.dumps([WORK_ITEM])})
+    cp = run_tracker(env, "tracker_list_issues")
+    assert cp.returncode == 0, cp.stderr
+    assert cp.stdout.rstrip("\n").split("\t") == ["#9", "Lorem", "ready-for-qa", "qa", "high"]
+
+
+def test_view_issue_prints_state_and_tags(az_sandbox):
+    env, _, responses, _ = az_sandbox
+    write_responses(responses, {"boards work-item show": json.dumps(WORK_ITEM)})
+    cp = run_tracker(env, "tracker_view_issue", "--id", "9")
+    assert cp.returncode == 0, cp.stderr
+    assert "STATE: ready-for-qa\n" in cp.stdout
+    assert "TAGS: type-feature,ready-for-qa,role-qa\n" in cp.stdout

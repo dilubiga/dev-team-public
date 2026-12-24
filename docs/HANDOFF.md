@@ -16,13 +16,12 @@
 
 ## Prochaines étapes, dans l'ordre
 1. ~~**Windows, phase 4**~~ : fait le 2026-12-24, 13/13 avec Claude Code 2.1.357.
-2. **Windows, phase 7** : mettre Claude Code à jour (`claude update`, 2.1.345 au minimum), puis `python agent-playbook/scripts/demos/phase7.py`. Les phases 3, 5 et 6 sont passées sous Windows le 2026-12-24. Ensuite, une seule PR vers `main` pour toutes les corrections Windows (branche `ccr-4155b82d-4htbr2`), sur demande.
+2. ~~**Windows, phases 3, 5, 6 et 7**~~ : fait le 2026-12-24. Reste une PR vers `main` pour les corrections Windows (branche `ccr-4155b82d-4htbr2`), sur demande.
 3. **finance-monitor, lecture seule** : `ioc_scan.py <projet> --home`, puis `upgrade_project.py <projet>` sans `--apply`. Un HIGH du scanner se traite avant tout le reste.
 4. **finance-monitor, mise à niveau** : seulement après l'étape 1, en suivant le guide. Elle est faite par le propriétaire, sur une branche.
 5. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
-- La démo 7 sous Windows.
 - Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.
 - Les gardes par rôle dans un vrai run d'agent (tests unitaires seulement).
 - `/execute` sur un ticket complet, sous sandbox ou avec le vrai `software-engineer`.

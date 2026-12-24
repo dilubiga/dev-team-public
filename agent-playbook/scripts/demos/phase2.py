@@ -34,7 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from playbook_init import run_init
+from playbook_init import redact, run_init
 
 LOG = logging.getLogger("demo.phase2")
 REPO = Path(__file__).resolve().parents[3]
@@ -106,7 +106,7 @@ def pipe_hook(project: Path, hook: str, payload: dict) -> subprocess.CompletedPr
         [sys.executable, str(project / ".claude" / "hooks" / hook)],
         input=json.dumps(payload),
         capture_output=True,
-        text=True,
+        encoding="utf-8", errors="replace",
         check=False,
         cwd=project,
         env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)},
@@ -126,7 +126,8 @@ def claude(project: Path, settings: Path, prompt: str, tools: list[str], max_tur
         "--settings", str(settings), "--max-turns", str(max_turns),
         "--max-budget-usd", str(BUDGET_PER_CALL_USD), "--allowedTools", *tools,
     ]
-    proc = subprocess.run(cmd, cwd=project, capture_output=True, text=True, check=False, timeout=600)
+    proc = subprocess.run(cmd, cwd=project, capture_output=True,
+                          encoding="utf-8", errors="replace", check=False, timeout=600)
     try:
         data = json.loads(proc.stdout)
     except json.JSONDecodeError:
@@ -208,7 +209,8 @@ def scenario_d(root: Path, live: bool) -> tuple[list[Check], list[LiveRun]]:
         "def test_many(i: int) -> None:\n    assert i >= 0\n", encoding="utf-8")
     subprocess.run(["git", "add", "-A"], cwd=project, check=True)
     cmd = "python -m pytest -v tests/test_many.py"
-    out = subprocess.run(cmd.split(), cwd=project, capture_output=True, text=True, check=False).stdout
+    out = subprocess.run(cmd.split(), cwd=project, capture_output=True,
+                         encoding="utf-8", errors="replace", check=False).stdout
     payload = base_payload("PostToolUse", project, tool_input={"command": cmd, "description": "run tests"})
     payload["tool_response"] = {**payload["tool_response"], "stdout": out}
     proc = pipe_hook(project, "trim_output.py", payload)
@@ -235,7 +237,7 @@ def python_on_path() -> Check:
     name = "offline: `python` (the name the hooks call) is Python 3.10+"
     try:
         proc = subprocess.run(["python", "-c", "import sys; print(sys.version_info >= (3, 10), sys.version)"],
-                              capture_output=True, text=True, check=False, timeout=30)
+                              capture_output=True, encoding="utf-8", errors="replace", check=False, timeout=30)
     except OSError as exc:
         return Check(name, False, f"cannot run `python`: {exc}. Add Python to PATH, or the hooks won't run.")
     return Check(name, proc.stdout.startswith("True"), (proc.stdout + proc.stderr).strip()[:200])
@@ -280,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
         report = render(checks, runs, root)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(report, encoding="utf-8")
+    args.out.write_text(redact(report, root, "<sandbox>"), encoding="utf-8")
     for c in checks:
         LOG.info("%s %s", "OK " if c.ok else "KO ", c.name)
     LOG.info("report: %s", args.out)

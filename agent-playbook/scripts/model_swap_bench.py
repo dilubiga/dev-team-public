@@ -145,7 +145,8 @@ def grade(task: str, candidate: Path) -> dict:
     """Run the hidden grader in its own process."""
     cmd = [sys.executable, "-I", str(HERE / "bench" / "check.py"), task, str(candidate), str(GOLDEN), str(TAILS)]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False, cwd=candidate.parent)
+        proc = subprocess.run(cmd, capture_output=True,
+                              encoding="utf-8", errors="replace", timeout=60, check=False, cwd=candidate.parent)
         return json.loads(proc.stdout.strip().splitlines()[-1])
     except (subprocess.TimeoutExpired, ValueError, IndexError) as exc:
         return {"passed": 0, "total": 1, "failures": [f"grader: {type(exc).__name__}"]}
@@ -232,7 +233,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         done = pool.map(lambda job: solve(*job, args.budget_per_run, budget, args.log.resolve()), jobs)
         results = [r for r in done if r is not None]
-    cli = subprocess.run(["claude", "--version"], capture_output=True, text=True, check=False).stdout.strip()
+    cli = subprocess.run(["claude", "--version"], capture_output=True,
+                         encoding="utf-8", errors="replace", check=False).stdout.strip()
     args.out.write_text(render(results, args.models, args, cli, budget.spent), encoding="utf-8")
     LOG.info("%.4f $ spent, report: %s", budget.spent, args.out)
     return 0 if len(results) == len(jobs) else 1

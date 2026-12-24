@@ -15,14 +15,13 @@
 | Mise à niveau de finance-monitor | `docs/finance-monitor-migration.md` |
 
 ## Prochaines étapes, dans l'ordre
-1. **Windows, phase 4** : `git switch main`, `git pull`, puis `python agent-playbook/scripts/demos/phase4.py` (≈ 0,02 $). Des KO « sandbox » sont attendus, car elle n'existe pas sous Windows natif. Relire `docs/demos/phase4.md` et corriger le template si autre chose casse.
-2. **Windows, phases 3, 5, 6 et 7** : même principe (≈ 0,12 $ au total). La phase 6 demande ruff et mypy.
-3. **finance-monitor, lecture seule** : `ioc_scan.py <projet> --home`, puis `upgrade_project.py <projet>` sans `--apply`. Un HIGH du scanner se traite avant tout le reste.
-4. **finance-monitor, mise à niveau** : seulement après l'étape 1, en suivant le guide. Elle est faite par le propriétaire, sur une branche.
+1. ~~**Windows, phase 4**~~ : fait le 2026-12-24, 13/13 avec Claude Code 2.1.357.
+2. ~~**Windows, phases 3, 5, 6 et 7**~~ : fait le 2026-12-24.
+3. **Fusionner la PR #5** (corrections Windows et tracker), sur demande.
+4. **finance-monitor, mise à niveau** : rapport lancé le 2026-12-24 sans rien écrire (28 `add`, 11 `replace`, 6 à revoir). Après la PR #5, relancer le rapport : les scripts `tracker_*` locaux doivent rester, `technical-writer.md` peut prendre la version du framework. Le `settings.json` fusionné est remis au propriétaire hors dépôt. `--apply` est fait par le propriétaire, sur une branche.
 5. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
-- Les démos 3 à 7 sous Windows, et l'effet de `sandbox.enabled: true` sous Windows natif.
 - Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.
 - Les gardes par rôle dans un vrai run d'agent (tests unitaires seulement).
 - `/execute` sur un ticket complet, sous sandbox ou avec le vrai `software-engineer`.
@@ -41,4 +40,8 @@
 - Une seule valeur invalide dans `settings.json` désactive tout le fichier, hooks et permissions compris.
 - Relancer `init-project.sh` sur un ancien projet ne branche pas les nouveaux hooks : utiliser `upgrade_project.py`.
 - Sous sandbox, `git add -A` échoue sur les fichiers protégés : passer par `worktree_handoff.py`.
+- Les rapports de démo sont publics. Un rapport Windows produit avant la correction du 2026-12-24 peut contenir le nom d'utilisateur : ne pas le committer.
+- Une sandbox Windows native semble en préparation : 2.1.357 annonce « the Windows sandbox is not active on this session (feature gate off) ». Le jour où elle s'active, les critères Windows de `phase4.py` sont à revoir.
+- Avant Claude Code 2.1.345, les hooks ne reçoivent pas le nom du modèle : la sentinelle est aveugle. Elle le dit maintenant une fois par session.
+- Sous Windows, Git Bash n'a pas forcément `python3`, et Python lit les sorties en cp1252 sans `encoding="utf-8"`.
 - Sous Windows, `python` doit être dans le PATH (`py` seul ne suffit pas).

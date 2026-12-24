@@ -336,7 +336,7 @@ gh issue create --repo <your-github-user>/<your-repo> \
   --title "[DISCOVERY] Brief description" \
   --body "..." \
   --label "needs-grooming,priority-medium,role-pm,type-bugfix" \
-  --project "<your-github-user>/<your-project-number>"
+  --project "<your-project-title>"
 ```
 
 Labels:

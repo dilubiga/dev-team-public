@@ -3,7 +3,8 @@
     run_py .claude/scripts/model_report.py [--log FILE] [--since 2026-12-01]
 
 One turn = one Stop or SubagentStop event. PostToolUse events are counted as
-tool calls. Exit code 1 if any event ran on an unexpected model.
+tool calls. Exit code 1 if any event ran on an unexpected model, 2 if the log is
+missing or never names a model (Claude Code older than 2.1.345).
 """
 
 from __future__ import annotations
@@ -67,8 +68,14 @@ def main(argv: list[str] | None = None) -> int:
     if not args.log.is_file():
         LOG.error("%s not found: is model_sentinel.py declared in settings.json and the folder trusted?", args.log)
         return 2
-    report, mismatches = render(read(args.log, args.since))
+    records = list(read(args.log, args.since))
+    unnamed = sum(not r.get("model") for r in records)
+    if unnamed:
+        LOG.warning("%d of %d event(s) without a model: Claude Code 2.1.345 or later is needed", unnamed, len(records))
+    report, mismatches = render(r for r in records if r.get("model"))
     sys.stdout.write(report + "\n")
+    if records and unnamed == len(records):
+        return 2
     return 1 if mismatches else 0
 
 

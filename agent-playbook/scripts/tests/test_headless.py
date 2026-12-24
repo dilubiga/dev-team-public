@@ -80,3 +80,12 @@ def test_report_counts_turns_per_model_and_role() -> None:
 def test_report_cli_needs_a_log(tmp_path: Path) -> None:
     proc = subprocess.run([sys.executable, str(SCRIPTS / "model_report.py")], cwd=tmp_path, check=False)
     assert proc.returncode == 2
+
+
+def test_report_says_when_no_model_was_recorded(tmp_path: Path) -> None:
+    file = tmp_path / "log.jsonl"
+    file.write_text('{"ts": "2026-12-24", "event": "Stop", "role": "main", "model": null}\n', encoding="utf-8")
+    proc = subprocess.run([sys.executable, str(SCRIPTS / "model_report.py"), "--log", str(file)], cwd=tmp_path,
+                          capture_output=True, encoding="utf-8", check=False)
+    assert proc.returncode == 2
+    assert "2.1.345" in proc.stderr

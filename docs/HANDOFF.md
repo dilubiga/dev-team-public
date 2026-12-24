@@ -1,0 +1,44 @@
+# Passation : dev team, au 2026-12-24
+
+À lire en premier dans une nouvelle session. Le détail et les preuves sont dans `docs/best-practices-rollout.md`.
+
+## État
+- La mission « bonnes pratiques Claude Code » (phases 0 à 9) et le durcissement Shai-Hulud sont dans `main` (`af109cb`), via les PR #1, #2 et #3. CI verte, aucune PR ouverte.
+- Les branches `chore/*` sont conservées. Aucune n'a été supprimée.
+
+| Sujet | Où regarder |
+|---|---|
+| Décisions, critères, écarts avec la doc | `docs/best-practices-rollout.md` |
+| Preuves par phase | `docs/demos/phase2.md` à `phase7.md` |
+| Comparatif haiku / sonnet / opus | `docs/model-swap-bench.md` |
+| Sécurité, liste d'actions | `docs/security/shai-hulud.md` |
+| Mise à niveau de finance-monitor | `docs/finance-monitor-migration.md` |
+
+## Prochaines étapes, dans l'ordre
+1. **Windows, phase 4** : `git switch main`, `git pull`, puis `python agent-playbook/scripts/demos/phase4.py` (≈ 0,02 $). Des KO « sandbox » sont attendus, car elle n'existe pas sous Windows natif. Relire `docs/demos/phase4.md` et corriger le template si autre chose casse.
+2. **Windows, phases 3, 5, 6 et 7** : même principe (≈ 0,12 $ au total). La phase 6 demande ruff et mypy.
+3. **finance-monitor, lecture seule** : `ioc_scan.py <projet> --home`, puis `upgrade_project.py <projet>` sans `--apply`. Un HIGH du scanner se traite avant tout le reste.
+4. **finance-monitor, mise à niveau** : seulement après l'étape 1, en suivant le guide. Elle est faite par le propriétaire, sur une branche.
+5. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+
+## Pas vérifié
+- Les démos 3 à 7 sous Windows, et l'effet de `sandbox.enabled: true` sous Windows natif.
+- Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.
+- Les gardes par rôle dans un vrai run d'agent (tests unitaires seulement).
+- `/execute` sur un ticket complet, sous sandbox ou avec le vrai `software-engineer`.
+- Une vraie bascule automatique de modèle.
+- Le banc de modèles sature (27/27) : il compare les coûts, pas la qualité.
+
+## Règles à garder
+- Hooks en Python uniquement. Si la doc officielle contredit une consigne, la doc gagne et l'écart est signalé.
+- Ne rien supprimer, ne pas réécrire l'historique git.
+- Ne pas toucher à finance-monitor : guide ou patch à relire seulement.
+- PR et fusion uniquement sur demande explicite. Un manifeste de golden n'est accepté que par un humain.
+- Runs payants : `--max-budget-usd` sur chaque appel. Environ 2,85 $ sur les 5 $ des phases 7 et 8 ont été dépensés.
+- Snowflake, prévu plus tard : SQL simple, Python/Snowpark possible, jamais d'agent en production.
+
+## Pièges connus
+- Une seule valeur invalide dans `settings.json` désactive tout le fichier, hooks et permissions compris.
+- Relancer `init-project.sh` sur un ancien projet ne branche pas les nouveaux hooks : utiliser `upgrade_project.py`.
+- Sous sandbox, `git add -A` échoue sur les fichiers protégés : passer par `worktree_handoff.py`.
+- Sous Windows, `python` doit être dans le PATH (`py` seul ne suffit pas).

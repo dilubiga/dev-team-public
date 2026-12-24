@@ -108,7 +108,8 @@ def ask_claude(prompt: str, model: str, budget: float, max_turns: int) -> Outcom
            "--strict-mcp-config", "--no-session-persistence", "--max-turns", str(max_turns),
            "--max-budget-usd", str(budget)]
     with tempfile.TemporaryDirectory(prefix="spec-to-tests-") as empty:
-        proc = subprocess.run(cmd, input=prompt, cwd=empty, capture_output=True, text=True, check=False,
+        proc = subprocess.run(cmd, input=prompt, cwd=empty, capture_output=True,
+                              encoding="utf-8", errors="replace", check=False,
                               timeout=900)
     try:
         data = json.loads(proc.stdout)

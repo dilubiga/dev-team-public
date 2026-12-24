@@ -12,7 +12,7 @@ A single `gh issue list --label "..."` command replaces `ls tracker/*.state.md`.
 All issues are tracked on the GitHub Project board:
 **https://github.com/users/<your-github-user>/projects/<your-project-number>**
 
-When creating issues, link them to the project with `--project "<your-github-user>/<your-project-number>"`.
+When creating issues, link them to the project with `--project "<your-project-title>"`.
 
 ---
 
@@ -190,7 +190,7 @@ gh issue create \
   --title "Brief task title" \
   --body "Raw description of what needs to be done" \
   --label "needs-grooming,priority-medium,role-pm" \
-  --project "<your-github-user>/<your-project-number>"
+  --project "<your-project-title>"
 ```
 
 ### PM Grooming (Job 1)
@@ -370,7 +370,7 @@ while IFS= read -r line; do
     --title "$line" \
     --body "Raw task from requirements import." \
     --label "needs-grooming,priority-medium,role-pm" \
-    --project "<your-github-user>/<your-project-number>"
+    --project "<your-project-title>"
 done < requirements.txt
 ```
 
@@ -378,7 +378,7 @@ done < requirements.txt
 
 ## Linking Issues to the Project Board
 
-Every `gh issue create` command should include `--project "<your-github-user>/<your-project-number>"` to automatically add the issue to the project board. For existing issues not yet on the board:
+Every `gh issue create` command should include `--project "<your-project-title>"` to automatically add the issue to the project board. For existing issues not yet on the board:
 
 ```bash
 # Add an existing issue to the project (requires the issue node ID)
@@ -437,7 +437,7 @@ Issue #CURRENT_NUMBER — [current task title]
 EOF
 )" \
   --label "needs-grooming,priority-medium,role-pm,type-bugfix" \
-  --project "<your-github-user>/<your-project-number>"
+  --project "<your-project-title>"
 ```
 
 ### Label Rules

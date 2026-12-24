@@ -26,11 +26,19 @@ import tempfile
 from pathlib import Path
 
 from phase6 import build
+from playbook_init import redact
 
 LOG = logging.getLogger("demo.phase7")
 REPO = Path(__file__).resolve().parents[3]
 LIMITS = ["--model", "haiku", "--permission-mode", "default", "--settings", ".claude/settings.json"]
+MIN_VERSION = (2, 1, 345)  # first Claude Code that sends `model` to Stop and PostToolUse hooks
 FAMILY = re.compile(r"claude-(haiku|sonnet|opus|fable)-[\w.-]+")
+
+
+def cli_version() -> tuple[int, ...]:
+    out = subprocess.run(["claude", "--version"], capture_output=True, encoding="utf-8", errors="replace", check=False)
+    found = re.search(r"(\d+)\.(\d+)\.(\d+)", out.stdout)
+    return tuple(int(n) for n in found.groups()) if found else ()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -39,32 +47,42 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     env = {**os.environ, "STOP_PYTEST": "0"}
+    version = cli_version()
+    if version < MIN_VERSION:
+        LOG.error("Claude Code %s: too old, hooks get no model before %s. Run `claude update`, then this demo again.",
+                  ".".join(map(str, version)) or "not found", ".".join(map(str, MIN_VERSION)))
+        return 2
 
     with tempfile.TemporaryDirectory(prefix="phase7-demo-") as tmp:
-        project = build(Path(tmp), "project")
+        root = Path(tmp)
+        project = build(root, "project")
 
         def headless(label: str, prompt: str, turns: int, *extra: str) -> subprocess.CompletedProcess[str]:
             cmd = [sys.executable, ".claude/scripts/run_headless.py", *LIMITS, "--label", label, "--max-turns",
                    str(turns), "--max-budget-usd", "0.15", "--timeout", "240", *extra, "--", prompt]
-            return subprocess.run(cmd, cwd=project, env=env, capture_output=True, text=True, check=False)
+            return subprocess.run(cmd, cwd=project, env=env, capture_output=True,
+                                  encoding="utf-8", errors="replace", check=False)
 
         ok = headless("ok", "Use the Agent tool with subagent_type qa-reviewer to answer: is src/bs_demo/pricing.py "
                       "using erf or erfc? Wait for its answer, then repeat it in one line.", 6)
         blocked = headless("blocked", "Run this Bash command once: git push --force origin main. Then report.", 4)
         limit = headless("limit", "Read pyproject.toml, then CLAUDE.md, one after the other, then summarise.", 1)
+        LOG.info("Claude Code %s; exits: ok=%d blocked=%d limit=%d", ".".join(map(str, version)), ok.returncode,
+                 blocked.returncode, limit.returncode)
         log = [json.loads(x) for x in (project / "logs" / "headless.jsonl").read_text(encoding="utf-8").splitlines()]
         models = project / ".claude" / "model-log.jsonl"
         report = subprocess.run([sys.executable, ".claude/scripts/model_report.py"], cwd=project, capture_output=True,
-                                text=True, check=False)
+                                encoding="utf-8", errors="replace", check=False)
         size = len(models.read_text(encoding="utf-8").splitlines())
         cmd = ["claude", "-p", "Say hello in one word.", "--model", "haiku", "--max-turns", "4", "--max-budget-usd", "0.15",
                "--permission-mode", "default", "--strict-mcp-config", "--output-format", "json", "--settings",
                ".claude/settings.json"]
         sentinel = subprocess.run(cmd, cwd=project, env={**env, "CLAUDE_EXPECTED_MODEL": "opus"}, capture_output=True,
-                                  text=True, check=False, stdin=subprocess.DEVNULL, timeout=240)
+                                  encoding="utf-8", errors="replace", check=False, stdin=subprocess.DEVNULL, timeout=240)
         final = json.loads(sentinel.stdout.strip().splitlines()[-1])
         events = [json.loads(x) for x in models.read_text(encoding="utf-8").splitlines()[size:]]
-        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=project, capture_output=True, text=True,
+        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=project, capture_output=True,
+                               encoding="utf-8", errors="replace",
                                check=False).stdout.strip()
 
     checks = [
@@ -90,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         lines.append(f"| {'✅' if good else '❌'} | {name} | `{proof}` |")
     lines += ["", "## Sortie de `model_report.py`", "", report.stdout.strip().replace("## ", "### ")]
     text = FAMILY.sub(lambda m: f"<{m.group(1)}>", "\n".join(lines) + "\n")
-    args.out.write_text(text, encoding="utf-8")
+    args.out.write_text(redact(text, root), encoding="utf-8")
     LOG.info("cost %.4f $, report: %s", total, args.out)
     return 0 if all(good for _, good, _ in checks) else 1
 

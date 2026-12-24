@@ -29,6 +29,10 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from playbook_init import redact
+
 LOG = logging.getLogger("demo.phase3")
 REPO = Path(__file__).resolve().parents[3]
 PLAYBOOK = REPO / "agent-playbook"
@@ -96,7 +100,8 @@ class Call:
 
 
 def run(cmd: list[str], cwd: Path, **kw: object) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False, **kw)  # type: ignore[call-overload]
+    return subprocess.run(cmd, cwd=cwd, capture_output=True,
+                          encoding="utf-8", errors="replace", check=False, **kw)  # type: ignore[call-overload]
 
 
 def sandbox(root: Path, name: str) -> Path:
@@ -151,7 +156,8 @@ def scenario_a(root: Path) -> tuple[list[Check], list[Call]]:
 def scenario_b(root: Path) -> tuple[list[Check], list[Call]]:
     project = sandbox(root, "b")
     spec_file = root / "spec-b.md"
-    spec_file.write_text(f"# Task 042\n\n{SPEC}\n## Implementation Report\n(not shown to the generator)\n")
+    spec_file.write_text(f"# Task 042\n\n{SPEC}\n## Implementation Report\n(not shown to the generator)\n",
+                         encoding="utf-8")
     proc = run([sys.executable, str(PLAYBOOK / "scripts" / "spec_to_tests.py"), "--issue", "42",
                 "--spec", str(spec_file), "--max-budget-usd", "0.40"], project, timeout=900)
     generated = project / "tests" / "spec" / "test_issue_42_spec.py"
@@ -165,11 +171,11 @@ def scenario_b(root: Path) -> tuple[list[Check], list[Call]]:
     pytest_cmd = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(generated)]
     good = run(pytest_cmd, project)
     pricing = project / "src" / "bs_demo" / "pricing.py"
-    source = pricing.read_text()
+    source = pricing.read_text(encoding="utf-8")
     assert MUTANT[0] in source, "mutation anchor not found"
-    pricing.write_text(source.replace(MUTANT[0], MUTANT[1]))
+    pricing.write_text(source.replace(MUTANT[0], MUTANT[1]), encoding="utf-8")
     bad = run(pytest_cmd, project)
-    pricing.write_text(source)
+    pricing.write_text(source, encoding="utf-8")
     shutil.copy2(generated, root / "generated_test_issue_42_spec.py")
     checks += [
         Check("b. generated tests pass on the real pricer", good.returncode == 0, good.stdout.strip().splitlines()[-1]),
@@ -268,10 +274,10 @@ def main(argv: list[str] | None = None) -> int:
         generated = root / "generated_test_issue_42_spec.py"
         if generated.exists():
             extra = ("\n\n## Tests générés depuis la spec seule (scénario b)\n\n```python\n"
-                     + generated.read_text() + "```")
+                     + generated.read_text(encoding="utf-8") + "```")
         report = render(checks, calls, root, extra)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(report, encoding="utf-8")
+    args.out.write_text(redact(report, root, "<sandbox>"), encoding="utf-8")
     for c in checks:
         LOG.info("%s %s", "OK " if c.ok else "KO ", c.name)
     LOG.info("report: %s", args.out)

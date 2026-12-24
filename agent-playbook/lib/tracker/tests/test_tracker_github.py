@@ -382,3 +382,16 @@ def test_new_issue_is_added_to_the_board_by_number(gh_sandbox, args):
     add = [c for c in gh_calls(log) if c[:2] == ["project", "item-add"]]
     assert "--project" not in create
     assert add == [["project", "item-add", "1", "--owner", "testowner", "--url", url]]
+
+
+def test_board_lookup_reads_past_the_first_30_items(gh_sandbox):
+    """`gh project item-list` returns 30 items by default: later issues would never move."""
+    env, log, responses, _ = gh_sandbox
+    write_responses(responses, {
+        "issue view": "in-progress,role-swe",
+        "project item-list": json.dumps({"items": [{"id": "ITEM_9", "content": {"number": 9}}]}),
+    })
+    cp = run_tracker(env, "tracker_transition", "--id", "9", "--to-state", "ready-for-qa")
+    assert cp.returncode == 0, cp.stderr
+    lookup = [c for c in gh_calls(log) if c[:2] == ["project", "item-list"]][0]
+    assert int(lookup[lookup.index("--limit") + 1]) >= 1000

@@ -3,7 +3,7 @@
 À lire en premier dans une nouvelle session. Le détail et les preuves sont dans `docs/best-practices-rollout.md`.
 
 ## État
-- La mission « bonnes pratiques Claude Code » (phases 0 à 9) et le durcissement Shai-Hulud sont dans `main` (`af109cb`), via les PR #1, #2 et #3. CI verte, aucune PR ouverte.
+- La mission « bonnes pratiques Claude Code » (phases 0 à 9), le durcissement Shai-Hulud et les corrections Windows et tracker sont dans `main`, via les PR #1 à #5 (`0eaae49`). Les démos 2 à 7 passent sous Windows natif.
 - Les branches `chore/*` sont conservées. Aucune n'a été supprimée.
 
 | Sujet | Où regarder |
@@ -17,8 +17,8 @@
 ## Prochaines étapes, dans l'ordre
 1. ~~**Windows, phase 4**~~ : fait le 2026-12-24, 13/13 avec Claude Code 2.1.357.
 2. ~~**Windows, phases 3, 5, 6 et 7**~~ : fait le 2026-12-24.
-3. **Fusionner la PR #5** (corrections Windows et tracker), sur demande.
-4. **finance-monitor, mise à niveau** : rapport lancé le 2026-12-24 sans rien écrire (28 `add`, 11 `replace`, 6 à revoir). Après la PR #5, relancer le rapport : les scripts `tracker_*` locaux doivent rester, `technical-writer.md` peut prendre la version du framework. Le `settings.json` fusionné est remis au propriétaire hors dépôt. `--apply` est fait par le propriétaire, sur une branche.
+3. ~~**PR #5**~~ : fusionnée le 2026-12-24.
+4. **finance-monitor, mise à niveau** : en cours, faite par le propriétaire sur une branche locale de ce projet privé. Les détails ne vont pas dans ce dépôt public : demander l'état au propriétaire.
 5. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
@@ -26,6 +26,7 @@
 - Les gardes par rôle dans un vrai run d'agent (tests unitaires seulement).
 - `/execute` sur un ticket complet, sous sandbox ou avec le vrai `software-engineer`.
 - Une vraie bascule automatique de modèle.
+- Le tracker GitHub contre un vrai tableau : tests avec un faux `gh` seulement. Essai prévu par le propriétaire : lister, afficher, créer, déplacer puis fermer un ticket de test.
 - Le banc de modèles sature (27/27) : il compare les coûts, pas la qualité.
 
 ## Règles à garder
@@ -37,6 +38,8 @@
 - Snowflake, prévu plus tard : SQL simple, Python/Snowpark possible, jamais d'agent en production.
 
 ## Pièges connus
+- Mise à niveau d'un projet : `settings.local.json` s'ajoute à `settings.json`. Des règles larges (`python`, `bash`) y annulent les nouvelles protections. Le relire à chaque mise à niveau.
+- `stop_pytest.py` lance toute la suite à chaque fin de tour. Avant de l'activer, vérifier que les tests ne peuvent pas atteindre une vraie base (une suite d'intégration peut supprimer les tables).
 - Une seule valeur invalide dans `settings.json` désactive tout le fichier, hooks et permissions compris.
 - Relancer `init-project.sh` sur un ancien projet ne branche pas les nouveaux hooks : utiliser `upgrade_project.py`.
 - Sous sandbox, `git add -A` échoue sur les fichiers protégés : passer par `worktree_handoff.py`.

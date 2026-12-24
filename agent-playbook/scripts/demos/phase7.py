@@ -31,7 +31,14 @@ from playbook_init import redact
 LOG = logging.getLogger("demo.phase7")
 REPO = Path(__file__).resolve().parents[3]
 LIMITS = ["--model", "haiku", "--permission-mode", "default", "--settings", ".claude/settings.json"]
+MIN_VERSION = (2, 1, 345)  # first Claude Code that sends `model` to Stop and PostToolUse hooks
 FAMILY = re.compile(r"claude-(haiku|sonnet|opus|fable)-[\w.-]+")
+
+
+def cli_version() -> tuple[int, ...]:
+    out = subprocess.run(["claude", "--version"], capture_output=True, encoding="utf-8", errors="replace", check=False)
+    found = re.search(r"(\d+)\.(\d+)\.(\d+)", out.stdout)
+    return tuple(int(n) for n in found.groups()) if found else ()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -40,6 +47,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     env = {**os.environ, "STOP_PYTEST": "0"}
+    version = cli_version()
+    if version < MIN_VERSION:
+        LOG.error("Claude Code %s: too old, hooks get no model before %s. Run `claude update`, then this demo again.",
+                  ".".join(map(str, version)) or "not found", ".".join(map(str, MIN_VERSION)))
+        return 2
 
     with tempfile.TemporaryDirectory(prefix="phase7-demo-") as tmp:
         root = Path(tmp)
@@ -55,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
                       "using erf or erfc? Wait for its answer, then repeat it in one line.", 6)
         blocked = headless("blocked", "Run this Bash command once: git push --force origin main. Then report.", 4)
         limit = headless("limit", "Read pyproject.toml, then CLAUDE.md, one after the other, then summarise.", 1)
+        LOG.info("Claude Code %s; exits: ok=%d blocked=%d limit=%d", ".".join(map(str, version)), ok.returncode,
+                 blocked.returncode, limit.returncode)
         log = [json.loads(x) for x in (project / "logs" / "headless.jsonl").read_text(encoding="utf-8").splitlines()]
         models = project / ".claude" / "model-log.jsonl"
         report = subprocess.run([sys.executable, ".claude/scripts/model_report.py"], cwd=project, capture_output=True,

@@ -54,7 +54,7 @@ This agent uses the `tracker_*` interface from `.claude/lib/tracker/tracker.sh` 
 ### Step 1 — Signal start
 
 ```bash
-tracker_transition --id {NUMBER} --to-state in-progress --to-role techwriter \
+tracker_transition --id {NUMBER} --to-state ready-for-docs --to-role techwriter \
   || { echo "TECHWRITER BLOCKED: tracker transition failed for issue {NUMBER} (start signal)."; exit 1; }
 ```
 
@@ -208,12 +208,15 @@ Author: technical-writer agent
 ### Step 5 — Hand off to the human for commit
 
 After posting the Documentation Report, transition the role to `human` so the
-kanban / queue shows the work is awaiting commit. The state stays at `in-progress`
-— the orchestrator's commit step will close the issue via `tracker_close_issue`
-once the human approves the diff.
+kanban / queue shows the work is awaiting commit. The state stays at
+`ready-for-docs` so the board's Pipeline field remains **Documentation** through
+the awaiting-commit phase — the orchestrator's commit step will close the issue
+via `tracker_close_issue` (which sets Pipeline → Done) once the human approves
+the diff. Do **not** use `in-progress` here: the board maps `in-progress` to the
+Development stage, which would wrongly bounce the issue back to Development.
 
 ```bash
-tracker_transition --id {NUMBER} --to-state in-progress --to-role human \
+tracker_transition --id {NUMBER} --to-state ready-for-docs --to-role human \
   || { echo "TECHWRITER BLOCKED: tracker transition failed for issue {NUMBER}. Do NOT report DOCS DONE — backend state is inconsistent."; exit 1; }
 ```
 

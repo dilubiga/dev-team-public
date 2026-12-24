@@ -16,9 +16,9 @@
 
 ## Prochaines étapes, dans l'ordre
 1. ~~**Windows, phase 4**~~ : fait le 2026-12-24, 13/13 avec Claude Code 2.1.357.
-2. ~~**Windows, phases 3, 5, 6 et 7**~~ : fait le 2026-12-24. Reste une PR vers `main` pour les corrections Windows (branche `ccr-4155b82d-4htbr2`), sur demande.
-3. **finance-monitor, lecture seule** : `ioc_scan.py <projet> --home`, puis `upgrade_project.py <projet>` sans `--apply`. Un HIGH du scanner se traite avant tout le reste.
-4. **finance-monitor, mise à niveau** : seulement après l'étape 1, en suivant le guide. Elle est faite par le propriétaire, sur une branche.
+2. ~~**Windows, phases 3, 5, 6 et 7**~~ : fait le 2026-12-24.
+3. **Fusionner la PR #5** (corrections Windows et tracker), sur demande.
+4. **finance-monitor, mise à niveau** : rapport lancé le 2026-12-24 sans rien écrire (28 `add`, 11 `replace`, 6 à revoir). Après la PR #5, relancer le rapport : les scripts `tracker_*` locaux doivent rester, `technical-writer.md` peut prendre la version du framework. Le `settings.json` fusionné est remis au propriétaire hors dépôt. `--apply` est fait par le propriétaire, sur une branche.
 5. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié

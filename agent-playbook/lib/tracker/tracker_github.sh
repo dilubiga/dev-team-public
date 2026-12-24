@@ -274,7 +274,7 @@ tracker_github_list_issues() {
         (.labels | map(.name) | map(select(. as \$x | [
             \"needs-grooming\",\"ready-for-dev\",\"in-progress\",\"ready-for-qa\",
             \"ready-for-acceptance\",\"ready-for-docs\",\"rework-needed\",\"backlog\",\"blocked\"
-        ] | index(\$x)) | not | not)) as \$states |
+        ] | index(\$x)))) as \$states |
         (\$states[0] // (.state | ascii_downcase)) as \$state |
         \"#\(.number)\t\(.title)\t\(\$state)\t\(\$role)\t\(\$prio)\""
 }
@@ -301,8 +301,8 @@ tracker_github_view_issue() {
         ($L | map(select(. as $x | [
             "needs-grooming","ready-for-dev","in-progress","ready-for-qa",
             "ready-for-acceptance","ready-for-docs","rework-needed","backlog","blocked"
-        ] | index($x)) | not | not) | .[0] // (.state | ascii_downcase)) as $state |
-        "TITLE: \(.title)\nSTATE: \($state)\nROLE:  \($role)\nPRIORITY: \($prio)\nLABELS: \($L | join(\",\"))\n---\n\(.body)"
+        ] | index($x))) | .[0] // (.state | ascii_downcase)) as $state |
+        "TITLE: \(.title)\nSTATE: \($state)\nROLE:  \($role)\nPRIORITY: \($prio)\nLABELS: \($L | join(","))\n---\n\(.body)"
     '
 }
 
@@ -352,9 +352,6 @@ tracker_github_create_issue() {
     unset IFS
 
     local args=(--repo "$repo" --title "${F[title]}" --body "${F[body]}" --label "$label_csv")
-    if [[ -n "${GH_PROJECT_NUMBER:-}" && -n "${GH_OWNER:-}" ]]; then
-        args+=(--project "${GH_OWNER}/${GH_PROJECT_NUMBER}")
-    fi
 
     local url n
     url="$(gh issue create "${args[@]}" 2>&1)" || {
@@ -366,6 +363,10 @@ tracker_github_create_issue() {
         tracker_log_error "tracker_github_create_issue" \
             "could not parse issue number from gh output: $url"
         return 1
+    fi
+    if [[ -n "${GH_PROJECT_NUMBER:-}" && -n "${GH_OWNER:-}" ]]; then
+        gh project item-add "${GH_PROJECT_NUMBER}" --owner "${GH_OWNER}" --url "$url" >/dev/null 2>&1 || \
+            tracker_log_error "tracker_github_create_issue" "issue #$n created but project item-add failed (continuing)"
     fi
     printf '#%s\n' "$n"
 }
@@ -597,9 +598,6 @@ tracker_github_capture_backlog_item() {
 
     local args=(--repo "$repo" --title "${F[title]}" --body "${F[body]}" \
                 --label "backlog,role-human")
-    if [[ -n "${GH_PROJECT_NUMBER:-}" && -n "${GH_OWNER:-}" ]]; then
-        args+=(--project "${GH_OWNER}/${GH_PROJECT_NUMBER}")
-    fi
     local url n
     url="$(gh issue create "${args[@]}" 2>&1)" || {
         tracker_log_error "tracker_github_capture_backlog_item" "gh issue create failed: $url"
@@ -610,6 +608,10 @@ tracker_github_capture_backlog_item() {
         tracker_log_error "tracker_github_capture_backlog_item" "could not parse issue number"
         return 1
     }
+    if [[ -n "${GH_PROJECT_NUMBER:-}" && -n "${GH_OWNER:-}" ]]; then
+        gh project item-add "${GH_PROJECT_NUMBER}" --owner "${GH_OWNER}" --url "$url" >/dev/null 2>&1 || \
+            tracker_log_error "tracker_github_capture_backlog_item" "issue #$n created but project item-add failed (continuing)"
+    fi
     printf '#%s\n' "$n"
 }
 

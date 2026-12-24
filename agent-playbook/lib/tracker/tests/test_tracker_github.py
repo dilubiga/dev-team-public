@@ -341,3 +341,44 @@ def test_block_then_unblock_uses_sentinel_to_restore_role(gh_sandbox):
     # Verify we wrote the sentinel comment.
     comments = [c for c in gh_calls(log) if c[:2] == ["issue", "comment"]]
     assert any("tracker:previous-role=swe" in c[c.index("--body") + 1] for c in comments)
+
+
+ISSUE = {"number": 9, "title": "Lorem", "body": "Ipsum", "state": "OPEN",
+         "labels": [{"name": "type-feature"}, {"name": "ready-for-qa"}, {"name": "role-qa"}, {"name": "priority-high"}]}
+
+
+def test_list_issues_prints_the_state_name(gh_sandbox):
+    env, _, responses, _ = gh_sandbox
+    write_responses(responses, {"issue list": json.dumps([ISSUE])})
+    cp = run_tracker(env, "tracker_list_issues")
+    assert cp.returncode == 0, cp.stderr
+    assert cp.stdout.rstrip("\n").split("\t") == ["#9", "Lorem", "ready-for-qa", "qa", "high"]
+
+
+def test_view_issue_prints_state_and_labels(gh_sandbox):
+    env, _, responses, _ = gh_sandbox
+    write_responses(responses, {"issue view": json.dumps(ISSUE)})
+    cp = run_tracker(env, "tracker_view_issue", "--id", "9")
+    assert cp.returncode == 0, cp.stderr
+    assert "STATE: ready-for-qa\n" in cp.stdout
+    assert "LABELS: type-feature,ready-for-qa,role-qa,priority-high\n" in cp.stdout
+
+
+@pytest.mark.parametrize("args", [
+    ("tracker_create_issue", "--type", "feature", "--priority", "high", "--role", "pm", "--state", "needs-grooming"),
+    ("tracker_capture_backlog_item",),
+])
+def test_new_issue_is_added_to_the_board_by_number(gh_sandbox, args):
+    """`gh issue create --project` takes a title, so owner/number would make the creation fail."""
+    env, log, responses, failures = gh_sandbox
+    url = "https://github.com/testowner/testrepo/issues/12"
+    write_responses(responses, {"issue create": url + "\n"})
+    failures.write_text("project item-add\n")  # a board failure must not lose the issue
+    cp = run_tracker(env, *args, "--title", "T", "--body", "B")
+    assert cp.returncode == 0, cp.stderr
+    assert cp.stdout.strip() == "#12"
+    assert "item-add failed" in cp.stderr
+    create = [c for c in gh_calls(log) if c[:2] == ["issue", "create"]][0]
+    add = [c for c in gh_calls(log) if c[:2] == ["project", "item-add"]]
+    assert "--project" not in create
+    assert add == [["project", "item-add", "1", "--owner", "testowner", "--url", url]]

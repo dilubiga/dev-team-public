@@ -36,7 +36,7 @@ Resolver = Callable[[str, str], str]
 def ls_remote(repo: str, ref: str) -> str:
     """Return the commit SHA a tag or branch of github.com/<repo> points to (annotated tags peeled)."""
     out = subprocess.run(["git", "ls-remote", f"https://github.com/{repo}", f"refs/tags/{ref}", f"refs/tags/{ref}^{{}}",
-                          f"refs/heads/{ref}"], capture_output=True, text=True, check=True).stdout
+                          f"refs/heads/{ref}"], capture_output=True, encoding="utf-8", errors="replace", check=True).stdout
     refs = dict(line.split("\t")[::-1] for line in out.splitlines() if "\t" in line)
     sha = refs.get(f"refs/tags/{ref}^{{}}") or refs.get(f"refs/tags/{ref}") or refs.get(f"refs/heads/{ref}")
     if not sha:

@@ -30,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from playbook_init import run_init
+from playbook_init import redact, run_init
 
 LOG = logging.getLogger("demo.phase6")
 REPO = Path(__file__).resolve().parents[3]
@@ -69,7 +69,7 @@ def claude(project: Path, prompt: str) -> Session:
            "--setting-sources", "project", "--settings", str(project / ".claude" / "settings.json"),
            "--max-turns", "6", "--max-budget-usd", "0.15", "--output-format", "stream-json", "--verbose"]
     proc = subprocess.run(cmd, cwd=project, env={**os.environ, "STOP_PYTEST": "0"}, stdin=subprocess.DEVNULL,
-                          capture_output=True, text=True, encoding="utf-8", check=False, timeout=300)
+                          capture_output=True, encoding="utf-8", check=False, timeout=300)
     commands, outputs, result = [], [], {}
     for line in proc.stdout.splitlines():
         try:
@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         LOG.info("%s %s", "OK " if ok else "KO ", name)
         lines += ["", f"## {name}", "", f"Commandes : {session.commands or 'aucune'} ; refus : {session.denials}", "",
                   "```text", session.answer.strip()[:1800].replace(str(root), "<demo>"), "```"]
-    args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    args.out.write_text(redact("\n".join(lines) + "\n", root), encoding="utf-8")
     LOG.info("cost %.4f $, report: %s", total, args.out)
     return 0 if all(ok for _, ok, _ in checks) else 1
 

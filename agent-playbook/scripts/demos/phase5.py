@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from playbook_init import run_init
+from playbook_init import redact, run_init
 
 LOG = logging.getLogger("demo.phase5")
 REPO = Path(__file__).resolve().parents[3]
@@ -63,7 +63,8 @@ def claude(project: Path, home: Path, prompt: str, *extra: str) -> tuple[list[di
            "--max-budget-usd", "0.10", "--output-format", "stream-json", "--verbose", *extra]
     env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "STOP_PYTEST": "0",
            "CLAUDE_CONFIG_DIR": os.environ.get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude"))}
-    proc = subprocess.run(cmd, cwd=project, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+    proc = subprocess.run(cmd, cwd=project, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                          encoding="utf-8", errors="replace",
                           check=False, timeout=240)
     events = []
     for line in proc.stdout.splitlines():
@@ -139,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     lines += ["", "## `/context` au démarrage de la session principale (tokens)", "",
               "| Catégorie | " + " | ".join(views) + " |", "|---" * (len(views) + 1) + "|"]
     lines += [f"| {k} | " + " | ".join(v.get(k, "–") for v in views.values()) + " |" for k in names]
-    args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    args.out.write_text(redact("\n".join(lines) + "\n", root), encoding="utf-8")
     LOG.info("%s", args.out.read_text(encoding="utf-8"))
     return 0 if ok else 1
 

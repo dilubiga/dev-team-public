@@ -59,7 +59,7 @@ def run_tool(root: Path, name: str, args: list[str], timeout: int) -> tuple[int 
     """Run ``python -m <tool>``. Returns (exit code, output); None = could not finish."""
     cmd = [project_python(root), "-m", name, *args]
     try:
-        proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        proc = subprocess.run(cmd, cwd=root, capture_output=True, encoding="utf-8", errors="replace",
                               timeout=timeout, check=False, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return None, f"{name} did not finish in {timeout}s"
@@ -134,7 +134,7 @@ def oracle_files(root: Path) -> dict[str, str]:
 def uncommitted(root: Path, paths: list[str]) -> list[str]:
     """Oracle paths (manifest included) that differ from HEAD; empty outside git."""
     proc = subprocess.run(["git", "-c", "core.quotepath=off", "status", "--porcelain", "--untracked-files=all", "--",
-                           *paths], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
+                           *paths], cwd=root, capture_output=True, encoding="utf-8", check=False)
     return [line[3:] for line in proc.stdout.splitlines()] if proc.returncode == 0 else []
 
 

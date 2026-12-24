@@ -26,6 +26,7 @@
 - Les gardes par rôle dans un vrai run d'agent (tests unitaires seulement).
 - `/execute` sur un ticket complet, sous sandbox ou avec le vrai `software-engineer`.
 - Une vraie bascule automatique de modèle.
+- Le tracker GitHub contre un vrai tableau : tests avec un faux `gh` seulement. Essai prévu par le propriétaire : lister, afficher, créer, déplacer puis fermer un ticket de test.
 - Le banc de modèles sature (27/27) : il compare les coûts, pas la qualité.
 
 ## Règles à garder

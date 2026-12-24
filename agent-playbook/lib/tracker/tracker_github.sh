@@ -134,7 +134,7 @@ _tracker_github_set_number_field() {
 _tracker_github_item_id() {
     # Resolve the project item id for an issue number.
     local issue_number="$1"
-    gh project item-list "${GH_PROJECT_NUMBER}" --owner "${GH_OWNER}" --format json \
+    gh project item-list "${GH_PROJECT_NUMBER}" --owner "${GH_OWNER}" --limit 1000 --format json \
       | jq -r --argjson n "$issue_number" \
             '.items[] | select(.content.number == $n) | .id' \
       | head -n1

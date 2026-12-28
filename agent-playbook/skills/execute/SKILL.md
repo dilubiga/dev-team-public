@@ -105,11 +105,19 @@ Process issues sequentially within a batch (not in parallel).
 | Exit | Meaning | What to do |
 |---|---|---|
 | 0 | Finished | Read the marker in the output |
-| 1 | Error, or a limit was reached | Do not advance the issue. Show the reasons to the human; do not raise the limits yourself |
+| 1 | Error, or a limit was reached | Do not advance the issue. Show the reasons to the human; do not raise the limits yourself. You may relaunch the role once; a second failure in a row stops the task |
 | 2 | Bad command | Fix the command. Nothing was run |
 | 3 | Blocked, or a tool call was refused | Skip the issue and report the reasons, even if the output also has a success marker |
 | 4 | Another model answered | Stop and tell the human |
 | 5 | Handoff refused: no evidence behind the result, or files changed out of the role's scope | Stop this issue (below), whatever the output or the tracker says |
+| 6 | The task is stopped: sent back 3 times, or 2 failed runs in a row of the same role. Nothing was run | Stop this issue (below) and go to the next one |
+
+**Exit 6.** Block the issue with the reasons, so it leaves the queue, and carry on with the others. Never reset the breaker yourself: only the human does, once the cause is known.
+
+```bash
+tracker_block_issue --id {NUMBER} --comment "## Task stopped
+<the reasons printed by run_headless.py, verbatim>"
+```
 
 **Exit 5.** The agent may already have moved the issue forward, so block it, or the next `/execute` would carry on from there. Then report the reasons and go to the next issue. Do not relaunch the role, do not collect its worktree, do not fix the files yourself:
 
@@ -313,7 +321,7 @@ If issues remain → report progress and start the next batch (loop back to Step
 If backlog is empty → report:
 ```
 EXECUTE COMPLETE: All issues processed.
-Done: [N]  Blocked: [N]  Skipped: [N]
+Done: [N]  Blocked: [N]  Skipped: [N]  Stopped by the breaker: [N, with the reset command for each]
 ```
 
 ---

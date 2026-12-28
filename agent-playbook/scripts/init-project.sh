@@ -249,11 +249,12 @@ done
 #   spec_to_tests.py     tester: acceptance tests from the spec alone (sandboxed claude -p)
 #   run_headless.py      claude -p with limits, a log line and an exit code; model_report.py reads the model log
 #   handoff_gate.py      used by run_headless.py: refuses a "done" that no test run backs
+#   breaker.py           used by run_headless.py: stops a task that keeps failing; a human resets it
 #   verify.py            ruff, mypy, pytest, oracle integrity: one OK/KO verdict (/verify)
 #   ioc_scan.py          supply-chain worm indicators and persistence vectors (python .claude/scripts/ioc_scan.py)
 SCRIPTS_DST="${TARGET_DIR}/.claude/scripts"
 mkdir_if_absent "${SCRIPTS_DST}"
-for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py verify.py run_headless.py handoff_gate.py model_report.py; do
+for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py verify.py run_headless.py handoff_gate.py breaker.py model_report.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/scripts/${script_file}" "${SCRIPTS_DST}/${script_file}"
 done
 

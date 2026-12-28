@@ -143,7 +143,8 @@
       "Bash(py -m pip install *)",
       "Bash(curl *)",
       "Bash(wget *)",
-      "Bash(*run_headless.py*)"
+      "Bash(*run_headless.py*)",
+      "Bash(*breaker.py*reset*)"
     ],
     "deny": [
       "Bash(git push --force *)",
@@ -193,6 +194,7 @@
       "Edit(./.claude/oracles.txt)",
       "Edit(./.claude/write-scopes.json)",
       "Edit(./.claude/evidence/**)",
+      "Edit(./.claude/breaker/**)",
       "Edit(./.github/CODEOWNERS)",
       "Edit(./.mcp.json)",
       "Edit(./CLAUDE.md)",

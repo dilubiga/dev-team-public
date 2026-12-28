@@ -118,7 +118,7 @@ These are the **mandatory human gates**. The pipeline will explicitly pause and 
 **When**: A task has failed QA three times in a row.
 **What you do**: Read the QA report, decide whether to rethink the spec or approach.
 **Why it's yours**: Three cycles means the problem is likely in the spec or a fundamental constraint — human judgment needed.
-**How to recognize it**: QA outputs `QA CYCLE 3 FAIL — escalate to human.`
+**How to recognize it**: QA outputs `QA CYCLE 3 FAIL — escalate to human.` The breaker then refuses to launch anything for this issue (exit 6) until you reset it.
 
 ### Gate 5 — Refactoring Scope (when using refactoring-reviewer)
 **When**: Before the refactoring reviewer starts.
@@ -443,8 +443,9 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 | **Sandbox** (macOS, Linux, WSL2) | `sandbox` in the same file | Bash can only write inside the project and can't read those credentials, whatever the program. **Not available on native Windows**, where the layers above are all you have. |
 | **Pre-commit verdict** | `/verify` (`scripts/verify.py`) | One OK/KO from ruff, mypy, pytest and the oracle manifest. `/execute` runs it before offering a commit. Only a human can accept an oracle change (`--write-manifest`). |
 | **Model sentinel** | `hooks/model_sentinel.py` (PostToolUse, Stop, SubagentStop) | Logs the model of every turn in `.claude/model-log.jsonl` and warns when it is not the expected one. Subagents are compared with their `model:`; the main session with `CLAUDE_EXPECTED_MODEL`, to set in the `env` block of `.claude/settings.local.json`. Use a full model ID to catch a fallback to an older version. Read the log with `scripts/model_report.py`. |
-| **Unattended runs** | `scripts/run_headless.py` | `claude -p` with turn and dollar limits (built in for each role with `--agent <role>`, mandatory otherwise), an explicit permission mode, one line per run in `logs/headless.jsonl`, and an exit code: 1 error, 3 blocked, 4 wrong model, 5 handoff refused. |
+| **Unattended runs** | `scripts/run_headless.py` | `claude -p` with turn and dollar limits (built in for each role with `--agent <role>`, mandatory otherwise), an explicit permission mode, one line per run in `logs/headless.jsonl`, and an exit code: 1 error, 3 blocked, 4 wrong model, 5 handoff refused, 6 task stopped. |
 | **Evidence at each handoff** | `scripts/handoff_gate.py` + `hooks/evidence_log.py` | `SWE COMPLETE` and `QA PASS` need a green last test run, unchanged code since, and the exact count; `QA PASS` needs the whole suite; `QA FAIL` needs tests that really ran. Files changed out of the role's scope, or a commit, refuse the handoff too. Added `noqa`, `skip`… are reported. Don't edit the checkout during a run: your changes would be taken for the agent's. |
+| **Breaker per task** | `scripts/breaker.py` | After 3 returns (QA FAIL or PM REJECTED), or 2 failed runs in a row of the same role, nothing more is launched for that issue; the others carry on. See the stopped tasks with `python .claude/scripts/breaker.py status`. Once the cause is fixed, a human runs `python .claude/scripts/breaker.py reset --label issue-7`, then unblocks the issue. |
 | **Upgrade** | `scripts/upgrade_project.py` | Brings an existing project to this version: adds missing files, replaces the ones never customised, lists the rest for review. Report only unless `--apply`. Re-running `init-project.sh` alone would leave the new hooks undeclared. |
 | **Environment hook** | `hooks/load_env.py` (SessionStart) | Loads `.claude/env.sh` into every Bash command, so agents call `tracker_*` and `run_pytest` plainly and allow rules can match them. |
 

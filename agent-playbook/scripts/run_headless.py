@@ -16,6 +16,7 @@ without asking). CLAUDE_EXPECTED_MODEL is set for model_sentinel.py.
 
 A role of the team must also back its result with evidence: tests that really
 ran, on the final code, and files inside its write scope (handoff_gate.py).
+With a ``--label``, a task that keeps failing is stopped (breaker.py).
 
 One line per run goes to ``logs/headless.jsonl``: status, reasons, cost, turns,
 models. The prompt is logged as a hash only.
@@ -27,6 +28,7 @@ Exit codes:
     3  blocked: a tool call was refused, or the answer says "... BLOCKED"
     4  the answer came from another model than the one asked for
     5  handoff refused: the result is not backed by evidence, or files out of scope changed
+    6  task stopped by its breaker: nothing was run, a human must reset it
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -49,7 +52,7 @@ from typing import Any
 LOG = logging.getLogger("run_headless")
 PERMISSION_MODES = ("default", "acceptEdits", "plan", "dontAsk", "auto")
 BLOCKED = re.compile(r"^\W*(?:[A-Z]+ )+BLOCKED\b", re.MULTILINE)
-EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4, "unproven": 5}
+EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4, "unproven": 5, "stopped": 6}
 
 
 AGENT_NAME = re.compile(r"[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?")
@@ -198,12 +201,27 @@ def open_gate(cfg: RunConfig, cwd: Path) -> Any:
     return Gate.start(role_of(cfg.agent), cwd)
 
 
+def open_breaker(cfg: RunConfig, cwd: Path) -> Any:
+    """The history of the task a team role works on, or None."""
+    if not cfg.label or role_of(cfg.agent) not in ROLE_LIMITS:
+        return None
+    from breaker import Breaker
+
+    return Breaker(cwd, cfg.label)
+
+
 def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tuple[RunRecord, str]:
     """Run once. Returns the record (also appended to ``log``) and Claude's answer."""
     started = time.monotonic()
     env = {**os.environ, "CLAUDE_EXPECTED_MODEL": cfg.model}
     data: dict[str, Any] | None = None
     warnings: list[str] = []
+    breaker = open_breaker(cfg, cwd)
+    stopped = breaker.why_open() if breaker else ""
+    if stopped:
+        reset = f"python .claude/scripts/breaker.py reset --label {shlex.quote(cfg.label)}"
+        reason = f"nothing was run, {cfg.label} is stopped: {stopped}. A human finds out why, then runs: {reset}"
+        return finish(prompt, cfg, started, {}, "stopped", [reason], [], log)
     try:
         gate = open_gate(cfg, cwd)
     except Exception as exc:  # noqa: BLE001 - whatever the cause, no check means no handoff
@@ -219,7 +237,7 @@ def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tupl
     except subprocess.TimeoutExpired:
         status, reasons = "error", [f"timeout after {cfg.timeout_s}s; cost unknown"]
     except OSError as exc:
-        status, reasons = "error", [f"cannot start claude: {exc}"]
+        return finish(prompt, cfg, started, {}, "error", [f"cannot start claude: {exc}"], [], log)
     if gate and status == "ok":
         try:
             verdict = gate.check(str((data or {}).get("result") or ""))
@@ -227,6 +245,11 @@ def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tupl
         except Exception as exc:  # noqa: BLE001 - a check that crashes proves nothing
             reasons = [f"the evidence check failed: {type(exc).__name__}: {exc}"]
         status = "unproven" if reasons else "ok"
+    if breaker:
+        breaker.record_run(role_of(cfg.agent), status, reasons, str((data or {}).get("result") or ""))
+        stopped = breaker.why_open()
+        if stopped:
+            warnings = [*warnings, f"{cfg.label} is now stopped: {stopped}"]
     return finish(prompt, cfg, started, data or {}, status, reasons, warnings, log)
 
 

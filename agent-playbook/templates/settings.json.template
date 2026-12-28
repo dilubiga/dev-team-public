@@ -192,6 +192,7 @@
       "Edit(./.claude/scripts/**)",
       "Edit(./.claude/oracles.txt)",
       "Edit(./.claude/write-scopes.json)",
+      "Edit(./.claude/evidence/**)",
       "Edit(./.github/CODEOWNERS)",
       "Edit(./.mcp.json)",
       "Edit(./CLAUDE.md)",
@@ -247,6 +248,10 @@
           {
             "type": "command",
             "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/trim_output.py\""
+          },
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/evidence_log.py\""
           }
         ]
       },
@@ -256,6 +261,17 @@
           {
             "type": "command",
             "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/model_sentinel.py\""
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/evidence_log.py\""
           }
         ]
       }

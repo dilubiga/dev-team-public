@@ -234,12 +234,13 @@ copy_if_absent \
 #   load_env.py      SessionStart: loads env.sh (tracker_*, run_pytest, ...) into every Bash command
 #   trim_output.py   PostToolUse Bash: shortens long pytest output Claude sees
 #   model_sentinel.py Stop/SubagentStop/PostToolUse: logs the model, warns if it is not the expected one
+#   evidence_log.py  PostToolUse(Failure) Bash: records the test runs of unattended agents for handoff_gate.py
 #   stop_pytest.py   Stop: refuses to end the turn while the suite is red
 # All are declared in .claude/settings.json. Claude Code only runs
 # project hooks once the folder is trusted (accept the trust prompt on first launch).
 HOOKS_DST="${TARGET_DIR}/.claude/hooks"
 mkdir_if_absent "${HOOKS_DST}"
-for hook_file in _hooklib.py guard_bash.py guard_oracle.py guard_write_scope.py load_env.py trim_output.py stop_pytest.py model_sentinel.py; do
+for hook_file in _hooklib.py guard_bash.py guard_oracle.py guard_write_scope.py load_env.py trim_output.py stop_pytest.py model_sentinel.py evidence_log.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/hooks/${hook_file}" "${HOOKS_DST}/${hook_file}"
 done
 
@@ -247,11 +248,12 @@ done
 #   worktree_handoff.py  brings the SWE's worktree diff back into the main checkout
 #   spec_to_tests.py     tester: acceptance tests from the spec alone (sandboxed claude -p)
 #   run_headless.py      claude -p with limits, a log line and an exit code; model_report.py reads the model log
+#   handoff_gate.py      used by run_headless.py: refuses a "done" that no test run backs
 #   verify.py            ruff, mypy, pytest, oracle integrity: one OK/KO verdict (/verify)
 #   ioc_scan.py          supply-chain worm indicators and persistence vectors (python .claude/scripts/ioc_scan.py)
 SCRIPTS_DST="${TARGET_DIR}/.claude/scripts"
 mkdir_if_absent "${SCRIPTS_DST}"
-for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py verify.py run_headless.py model_report.py; do
+for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py verify.py run_headless.py handoff_gate.py model_report.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/scripts/${script_file}" "${SCRIPTS_DST}/${script_file}"
 done
 

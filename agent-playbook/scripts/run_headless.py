@@ -14,6 +14,9 @@ Always passed to Claude: ``--max-turns``, ``--max-budget-usd``, an explicit
 ``--strict-mcp-config`` (otherwise a project's ``.mcp.json`` servers start
 without asking). CLAUDE_EXPECTED_MODEL is set for model_sentinel.py.
 
+A role of the team must also back its result with evidence: tests that really
+ran, on the final code, and files inside its write scope (handoff_gate.py).
+
 One line per run goes to ``logs/headless.jsonl``: status, reasons, cost, turns,
 models. The prompt is logged as a hash only.
 
@@ -23,6 +26,7 @@ Exit codes:
     2  usage error (argparse)
     3  blocked: a tool call was refused, or the answer says "... BLOCKED"
     4  the answer came from another model than the one asked for
+    5  handoff refused: the result is not backed by evidence, or files out of scope changed
 """
 
 from __future__ import annotations
@@ -45,7 +49,7 @@ from typing import Any
 LOG = logging.getLogger("run_headless")
 PERMISSION_MODES = ("default", "acceptEdits", "plan", "dontAsk", "auto")
 BLOCKED = re.compile(r"^\W*(?:[A-Z]+ )+BLOCKED\b", re.MULTILINE)
-EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4}
+EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4, "unproven": 5}
 
 
 AGENT_NAME = re.compile(r"[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?")
@@ -135,6 +139,7 @@ class RunRecord:
     duration_s: float
     session_id: str
     prompt_sha256: str
+    warnings: tuple[str, ...] = ()
 
 
 def parse_output(stdout: str) -> dict[str, Any] | None:
@@ -184,11 +189,28 @@ def classify(data: dict[str, Any] | None, returncode: int, stderr: str, cfg: Run
     return "ok", []
 
 
+def open_gate(cfg: RunConfig, cwd: Path) -> Any:
+    """The evidence check of a team role, or None for any other run."""
+    if role_of(cfg.agent) not in ROLE_LIMITS:
+        return None
+    from handoff_gate import Gate  # needs the project's hooks: imported only when a role runs
+
+    return Gate.start(role_of(cfg.agent), cwd)
+
+
 def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tuple[RunRecord, str]:
     """Run once. Returns the record (also appended to ``log``) and Claude's answer."""
     started = time.monotonic()
     env = {**os.environ, "CLAUDE_EXPECTED_MODEL": cfg.model}
     data: dict[str, Any] | None = None
+    warnings: list[str] = []
+    try:
+        gate = open_gate(cfg, cwd)
+    except Exception as exc:  # noqa: BLE001 - whatever the cause, no check means no handoff
+        return finish(prompt, cfg, started, {}, "unproven",
+                      [f"nothing was run, the evidence check cannot start: {type(exc).__name__}: {exc}"], [], log)
+    if gate:
+        env["DEV_TEAM_EVIDENCE"] = str(gate.journal)
     try:
         proc = subprocess.run(cfg.command(), cwd=cwd, env=env, input=prompt, capture_output=True,
                               encoding="utf-8", errors="replace", timeout=cfg.timeout_s, check=False)
@@ -198,13 +220,25 @@ def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tupl
         status, reasons = "error", [f"timeout after {cfg.timeout_s}s; cost unknown"]
     except OSError as exc:
         status, reasons = "error", [f"cannot start claude: {exc}"]
-    data = data or {}
+    if gate and status == "ok":
+        try:
+            verdict = gate.check(str((data or {}).get("result") or ""))
+            reasons, warnings = verdict.reasons, verdict.warnings
+        except Exception as exc:  # noqa: BLE001 - a check that crashes proves nothing
+            reasons = [f"the evidence check failed: {type(exc).__name__}: {exc}"]
+        status = "unproven" if reasons else "ok"
+    return finish(prompt, cfg, started, data or {}, status, reasons, warnings, log)
+
+
+def finish(prompt: str, cfg: RunConfig, started: float, data: dict[str, Any], status: str, reasons: Sequence[str],
+           warnings: Sequence[str], log: Path | None) -> tuple[RunRecord, str]:
+    """Build the record, log it, and return it with the answer."""
     record = RunRecord(
         ts=datetime.now(timezone.utc).isoformat(timespec="seconds"), label=cfg.label, agent=cfg.agent,  # noqa: UP017 (Python 3.10)
         model=cfg.model, models_used=tuple(data.get("modelUsage") or ()), status=status,
         exit_code=EXIT_CODES[status], reasons=tuple(reasons), cost_usd=float(data.get("total_cost_usd") or 0.0),
         num_turns=int(data.get("num_turns") or 0), duration_s=round(time.monotonic() - started, 1),
-        session_id=str(data.get("session_id") or ""), prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest()[:16])
+        session_id=str(data.get("session_id") or ""), prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest()[:16], warnings=tuple(warnings))
     if log is not None:
         append(log, record)
     return record, str(data.get("result") or "")
@@ -261,7 +295,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     record, answer = run(prompt, cfg, Path.cwd(), args.log)
     sys.stdout.write(answer + "\n")
     LOG.info("%s, %d turn(s), %.4f $%s", record.status, record.num_turns, record.cost_usd,
-             "".join(f"\n  - {r}" for r in record.reasons))
+             "".join(f"\n  - {r}" for r in (*record.reasons, *(f"to check: {w}" for w in record.warnings))))
     return record.exit_code
 
 

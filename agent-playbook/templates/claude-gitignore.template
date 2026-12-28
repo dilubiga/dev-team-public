@@ -2,5 +2,6 @@ settings.local.json
 model-log.jsonl
 handoff/
 review/
+evidence/
 worktrees/
 __pycache__/

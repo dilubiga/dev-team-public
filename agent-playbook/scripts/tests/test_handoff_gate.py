@@ -1,0 +1,249 @@
+"""A role's "done" needs evidence: run_headless.py with a fake claude that fires the real hook."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+PLAYBOOK = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PLAYBOOK / "scripts"))
+sys.path.insert(0, str(PLAYBOOK / "hooks"))
+
+import run_headless
+from evidence_log import counts, covers_everything
+from run_headless import RunConfig, RunRecord, run
+
+SWE, QA = "software-engineer", "tester"
+DONE, PASS, FAIL = "SWE COMPLETE: Issue #7. Tests: 3 passed.", "QA PASS: Issue #7. Tests: 3 passed.", "QA FAIL: #7"
+GREEN, RED = "3 passed in 0.01s", "===== 1 failed, 2 passed in 0.10s ====="
+
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=cwd,
+                          capture_output=True, text=True, check=True).stdout
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    root = tmp_path / "project"
+    for name, text in {"src/a.py": "A = 1\n", "tests/test_a.py": "def test_a(): pass\n", "tracker/7.md": "x\n",
+                       "pyproject.toml": "", ".gitignore": "*.log\n"}.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    git(root, "init", "-q")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "init")
+    return root
+
+
+class Agent:
+    """Plays an agent: each step is a file to write or a command to run, then the answer."""
+
+    def __init__(self, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.project, self.cwd = project, project
+        self.steps: list = []
+        self.answer = ""
+        self.real = subprocess.run
+        self.started = False
+        monkeypatch.setattr(run_headless.subprocess, "run", self.claude)
+
+    def tests(self, output: str = GREEN, command: str = "run_pytest -q", **extra: object) -> None:
+        """Fire the hook as Claude Code does after a Bash command."""
+        red = "failed" in output or "error" in output
+        event = {"hook_event_name": "PostToolUseFailure", "error": f"Exit code 1\n{output}"} if red else {
+            "hook_event_name": "PostToolUse", "tool_response": {"stdout": output, "stderr": "", "interrupted": False}}
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(self.cwd), **event, **extra}
+        proc = self.real([sys.executable, str(PLAYBOOK / "hooks" / "evidence_log.py")], input=json.dumps(payload),
+                         capture_output=True, text=True, check=False,
+                         env={**self.env, "CLAUDE_PROJECT_DIR": str(self.project)})
+        assert (proc.returncode, proc.stdout) == (0, ""), proc.stderr
+
+    def write(self, name: str, text: str) -> None:
+        (self.cwd / name).parent.mkdir(parents=True, exist_ok=True)
+        (self.cwd / name).write_text(text, encoding="utf-8")
+
+    def claude(self, cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        if cmd[0] != "claude":
+            return self.real(cmd, **kwargs)
+        self.started, self.env = True, kwargs["env"]
+        for step in self.steps:
+            step()
+        data = {"type": "result", "subtype": "success", "result": self.answer, "modelUsage": {"claude-sonnet-9": {}}}
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(data), "")
+
+    def play(self, role: str, answer: str, *steps: object) -> RunRecord:
+        self.answer, self.steps = answer, list(steps)
+        return run("go", RunConfig("sonnet", 5, 1.0, "default", role), self.project)[0]
+
+
+@pytest.fixture
+def agent(project: Path, monkeypatch: pytest.MonkeyPatch) -> Agent:
+    return Agent(project, monkeypatch)
+
+
+def refused(record: RunRecord, *words: str) -> bool:
+    text = " | ".join(record.reasons)
+    assert all(w in text for w in words), text
+    return (record.status, record.exit_code) == ("unproven", 5)
+
+
+# ── What goes through ────────────────────────────────────────────────────────
+def test_swe_with_a_green_run_on_the_final_code(agent: Agent) -> None:
+    record = agent.play(SWE, DONE, lambda: agent.tests(RED), lambda: agent.write("src/a.py", "A = 2\n"),
+                        lambda: agent.tests(GREEN, "run_pytest -q tests/test_a.py"),
+                        lambda: agent.write("tracker/7.md", "report"), lambda: agent.write("README.md", "doc"))
+    assert (record.status, record.exit_code, record.reasons, record.warnings) == ("ok", 0, (), ())
+
+
+def test_qa_verdicts(agent: Agent) -> None:
+    write = lambda: agent.write("tests/spec/test_b.py", "def test_b(): pass\n")
+    assert agent.play(f"dev-team:{QA}", f"**{PASS}**", write, agent.tests).status == "ok"
+    assert agent.play(QA, FAIL, lambda: agent.tests(RED)).status == "ok"
+    assert agent.play(QA, "QA CYCLE 3 FAIL: Issue #7", agent.tests).status == "ok"
+    assert agent.play(QA, PASS, agent.tests, lambda: agent.tests(GREEN, "pytest tests/test_a.py")).status == "ok"
+
+
+# ── What is refused ──────────────────────────────────────────────────────────
+def test_no_run_or_a_red_one(agent: Agent) -> None:
+    assert refused(agent.play(SWE, DONE), "no test run was recorded")
+    assert refused(agent.play(QA, FAIL), "no test run was recorded")
+    assert refused(agent.play(QA, FAIL, lambda: agent.tests("no tests ran in 0.01s")), "no test really ran")
+    assert refused(agent.play(SWE, DONE, agent.tests, lambda: agent.tests(RED)), "not green")
+    assert refused(agent.play(QA, PASS, lambda: agent.tests("no tests ran in 0.01s")), "not green")
+
+
+def test_a_pipe_does_not_hide_a_failure(agent: Agent) -> None:
+    piped = {"hook_event_name": "PostToolUse", "tool_response": {"stdout": RED, "stderr": ""}}
+    assert refused(agent.play(SWE, DONE, lambda: agent.tests(RED, "run_pytest | tail -3", **piped)), "not green")
+    assert refused(agent.play(SWE, DONE, lambda: agent.tests("collected 3 items", "run_pytest | head -1")), "unknown")
+    background = {"hook_event_name": "PostToolUse", "tool_response": "running in background"}
+    assert refused(agent.play(SWE, DONE, lambda: agent.tests(GREEN, **background)), "unknown")
+
+
+@pytest.mark.parametrize(("name", "text"), [("src/a.py", "A = 3\n"), ("src/new.py", ""), ("data/x.csv", "1")])
+def test_code_changed_after_the_tests(agent: Agent, name: str, text: str) -> None:
+    assert refused(agent.play(SWE, DONE, agent.tests, lambda: agent.write(name, text)), "changed after")
+
+
+def test_the_count_must_be_the_real_one(agent: Agent) -> None:
+    assert refused(agent.play(SWE, "SWE COMPLETE: #7. Tests: 42 passed.", agent.tests), "says 42 passed", "says 3")
+    assert refused(agent.play(SWE, "SWE COMPLETE: #7", agent.tests), "does not give the count")
+
+
+def test_qa_pass_needs_the_whole_suite_on_the_final_code(agent: Agent) -> None:
+    partial = lambda: agent.tests(GREEN, "run_pytest -q tests/test_a.py")
+    assert refused(agent.play(QA, PASS, partial), "whole suite")
+    late = lambda: agent.write("tests/test_c.py", "def test_c(): pass\n")
+    assert refused(agent.play(QA, PASS, agent.tests, late, partial), "whole suite")
+    assert refused(agent.play(QA, PASS, lambda: agent.tests(RED), partial), "whole suite is not green")
+
+
+@pytest.mark.parametrize("answer", ["All good!", "The QA PASS is near", "QA PASS: #7\nQA FAIL: #7"])
+def test_the_answer_must_give_one_result(agent: Agent, answer: str) -> None:
+    assert refused(agent.play(QA, answer, agent.tests), "exactly one result")
+
+
+@pytest.mark.parametrize(("role", "name"), [(SWE, "pyproject.toml"), (QA, "src/a.py"), ("product-manager", "src/a.py"),
+                                            ("technical-writer", "README.md"), ("oncall-engineer", "src/a.py")])
+def test_files_out_of_scope(agent: Agent, role: str, name: str) -> None:
+    answer = {SWE: DONE, QA: PASS}.get(role, "done")
+    assert refused(agent.play(role, answer, lambda: agent.write(name, "changed = 1\n"), agent.tests), "out of scope", name)
+
+
+def test_what_was_already_changed_is_not_blamed_on_the_agent(agent: Agent) -> None:
+    agent.write("src/a.py", "A = 9\n")
+    agent.write("notes.txt", "mine")
+    assert agent.play(QA, PASS, agent.tests).status == "ok"
+    assert refused(agent.play(QA, PASS, lambda: (agent.project / "notes.txt").unlink(), agent.tests), "notes.txt")
+
+
+def test_commits(agent: Agent, project: Path) -> None:
+    def commit() -> None:
+        git(project, "add", "-A")
+        git(project, "commit", "-qm", "x")
+
+    assert refused(agent.play(SWE, DONE, lambda: agent.write("src/a.py", "A = 5\n"), commit, agent.tests), "never commits")
+    assert agent.play("oncall-engineer", "done", lambda: agent.write(".gitignore", "x\n"), commit).status == "ok"
+    assert refused(agent.play("oncall-engineer", "done", lambda: agent.write("src/a.py", "A = 6\n"), commit), "src/a.py")
+    agent.write("src/mine.py", "")  # the human's file, committed as it was by on-call
+    assert agent.play("oncall-engineer", "done", commit).status == "ok"
+
+
+def test_disabled_checks_are_reported_not_refused(agent: Agent) -> None:
+    text = "import pytest\nX = 1  # noqa: E501\n@pytest.mark.skip\ndef test_z(): pass\n"
+    record = agent.play(SWE, DONE, lambda: agent.write("tests/conftest.py", text), agent.tests)
+    assert record.status == "ok" and len(record.warnings) == 2 and "tests/conftest.py" in record.warnings[0]
+
+
+def test_in_the_agents_own_worktree(agent: Agent, project: Path) -> None:
+    copy = project / ".claude" / "worktrees" / "agent-1"
+    (project / ".git" / "info" / "exclude").write_text(".claude/worktrees/\n", encoding="utf-8")
+    git(project, "worktree", "add", "-q", "--detach", str(copy))
+    agent.cwd = copy
+    assert agent.play(SWE, DONE, lambda: agent.write("src/a.py", "A = 7\n"), agent.tests).status == "ok"
+    assert refused(agent.play(SWE, DONE, agent.tests, lambda: agent.write("src/a.py", "A = 8\n")), "changed after")
+    assert refused(agent.play(SWE, DONE, lambda: agent.write("pyproject.toml", "x"), agent.tests), "out of scope")
+
+
+# ── No check, no handoff ─────────────────────────────────────────────────────
+def test_a_check_that_cannot_work_refuses(agent: Agent, project: Path, tmp_path: Path) -> None:
+    broken = lambda: next((project / ".claude/evidence").glob("*.jsonl")).write_text("{", encoding="utf-8")
+    assert refused(agent.play(SWE, DONE, agent.tests, broken), "evidence check failed")
+    outside = {"cwd": str(tmp_path)}  # not a repository: the hook cannot tell the state of the code
+    assert refused(agent.play(SWE, DONE, lambda: agent.tests(GREEN, **outside)), "could not be recorded")
+
+
+def test_without_git_nothing_is_spent(agent: Agent, tmp_path: Path) -> None:
+    agent.project = tmp_path / "plain"
+    agent.project.mkdir()
+    assert refused(agent.play(SWE, DONE), "nothing was run") and not agent.started
+    assert agent.play("oncall-engineer", "done").status == "ok"  # it creates the repository
+
+
+def test_other_runs_are_not_checked(agent: Agent, project: Path) -> None:
+    assert agent.play("", "hello").status == agent.play("my-agent", "hello").status == "ok"
+    assert not (project / ".claude").exists()
+
+
+def test_evidence_stays_out_of_git(agent: Agent, project: Path) -> None:
+    agent.play(SWE, DONE, agent.tests)
+    assert list((project / ".claude/evidence").glob("*.jsonl")) and git(project, "status", "--porcelain") == ""
+
+
+# ── Reading pytest ───────────────────────────────────────────────────────────
+@pytest.mark.parametrize(("text", "want"), [
+    ("== 12 passed, 1 skipped, 2 warnings in 65.01s (0:01:05) ==", (12, 0, 0)), ("1 error in 0.12s", (0, 0, 1)),
+    ("\x1b[32m\x1b[1m3 passed\x1b[0m\x1b[32m in 0.01s\x1b[0m", (3, 0, 0)), ("1 failed in 1s\n5 passed in 1s", (5, 1, 0)),
+    ("4 passed, 2 subtests passed in 0.1s", (4, 0, 0)), ("no tests ran in 0.00s", (0, 0, 0)), ("3 passed", None)])
+def test_counts(text: str, want: tuple[int, int, int] | None) -> None:
+    got = counts(text)
+    assert (got and (got["passed"], got["failed"], got["errors"])) == want
+
+
+@pytest.mark.parametrize(("args", "want"), [
+    ("", True), ("-q --tb=long -v", True), ("tests/ -x", True), ("-n 4 --tb short", True), ("-p no:cacheprovider", True),
+    ("tests/test_a.py", False), ("-k foo", False), ("-m unit", False), ("--lf", False), ("--ignore=tests/slow", False)])
+def test_whole_suite(args: str, want: bool) -> None:
+    assert covers_everything(args.split()) is want
+
+
+def test_listing_tests_is_not_a_run(agent: Agent) -> None:
+    listing = lambda: agent.tests("3 tests collected in 0.01s", "run_pytest --collect-only -q")
+    assert agent.play(SWE, DONE, agent.tests, listing).status == "ok"
+
+
+def test_hook_is_registered_for_both_outcomes() -> None:
+    hooks = json.loads((PLAYBOOK / "templates" / "settings.json.template").read_text(encoding="utf-8"))["hooks"]
+    for event in ("PostToolUse", "PostToolUseFailure"):
+        assert any("evidence_log.py" in h["command"] for m in hooks[event] if "Bash" in m["matcher"] for h in m["hooks"])
+
+
+def test_execute_stops_the_issue() -> None:
+    text = (PLAYBOOK / "skills" / "execute" / "SKILL.md").read_text(encoding="utf-8")
+    assert "| 5 | Handoff refused" in text and "## Handoff refused" in text
+    assert os.path.exists(PLAYBOOK / "scripts" / "handoff_gate.py")

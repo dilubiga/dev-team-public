@@ -34,7 +34,9 @@ from playbook_init import PLAYBOOK, run_init
 
 LOG = logging.getLogger("upgrade_project")
 # Filled in by the project's owner: never replaced, whatever their content.
-OWNED = frozenset({"CLAUDE.md", ".claude/project.env", ".claude/oracles.txt"})
+OWNED = frozenset({"CLAUDE.md", ".claude/project.env", ".claude/oracles.txt", ".claude/write-scopes.json",
+                   ".github/CODEOWNERS"})
+SETTINGS = ".claude/settings.json"
 OBSOLETE = {".claude/hooks/guard-bash.sh": "replaced by guard_bash.py",
             ".claude/commands/execute.md": "replaced by .claude/skills/execute/SKILL.md, which wins"}
 
@@ -75,6 +77,12 @@ def make_plan(project: Path, reference: Path, blobs: frozenset[str]) -> Plan:
         elif content(target) != content(source):
             safe = name not in OWNED and blob_id(content(target)) in blobs
             (replace if safe else review).append(name)
+    if SETTINGS in review:
+        # The role guards moved from the agents' frontmatter to settings.json. Replacing the agents
+        # before the settings are merged would leave the roles without any guard.
+        held = [n for n in replace if n.startswith(".claude/agents/")]
+        replace = [n for n in replace if n not in held]
+        review = sorted(review + held)
     obsolete = [n for n in OBSOLETE if (project / n).is_file()]
     return Plan(tuple(add), tuple(replace), tuple(review), tuple(obsolete))
 
@@ -107,8 +115,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     for title, names in (("add", plan.add), ("replace", plan.replace), ("review by hand", plan.review)):
         LOG.info("%s (%d)%s", title, len(names), "".join(f"\n    {n}" for n in names))
     LOG.info("obsolete (%d)%s", len(plan.obsolete), "".join(f"\n    {n}: {OBSOLETE[n]}" for n in plan.obsolete))
-    if ".claude/settings.json" in plan.review:
-        LOG.warning("\nThe new hooks stay OFF until you merge .claude/settings.json by hand.")
+    if SETTINGS in plan.review:
+        LOG.warning("\nThe new hooks stay OFF until you merge .claude/settings.json by hand. Merge it before the "
+                    "agents: their new files no longer carry the role guards.")
     if plan.review:
         LOG.info("\nCompare with: git diff --no-index <project file> %s/<same path>", reference.as_posix())
     if not args.apply:

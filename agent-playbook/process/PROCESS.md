@@ -113,12 +113,12 @@ These rules are **absolute**. No exceptions, no "just this once".
 | Role | Can do | Cannot do |
 |---|---|---|
 | **Ideator (human)** | Everything | — |
-| **PM** | Read code, write specs, read reports, rename files | Write code, run tests, commit |
+| **PM** | Read code, write specs and create tasks through `tracker_*`, read reports | Write files, run tests, commit |
 | **SWE** | Read/write code, run tests locally, rename task file once | Decide completeness, commit, push |
 | **QA** | Read code, run tests, write reports | Fix code, accept/reject task, commit |
 | **Technical Writer** | Read code, write docs in `_docs/theory/`, post documentation reports | Modify code or tests, accept tasks, commit |
-| **On-Call** | Fix infra/tooling, run any command | Change feature logic, accept tasks |
-| **Refactoring Reviewer** | Read code, write review report, create todo files | Change code, run pipeline, commit |
+| **On-Call** | Fix configuration, CI and dependencies; commit; push after a human agrees | Change source, tests, hooks or settings; accept tasks |
+| **Refactoring Reviewer** | Read code, return a review report | Write any file, run commands, create tasks (the PM does) |
 | **Orchestrator** | Spawn agents, rename files, commit (after PM accept + tech writer + human approval) | Skip steps, accept tasks, write code |
 
 ### The Five Iron Rules
@@ -181,6 +181,9 @@ run_py .claude/scripts/run_headless.py --agent oncall-engineer \
 # Refactoring review (manual, not part of main loop)
 run_py .claude/scripts/run_headless.py --agent refactoring-reviewer \
   "Review module src/pricing/"
+# Save its answer as tracker/refactor-review-<date>.md; the human picks tasks; the PM creates them:
+run_py .claude/scripts/run_headless.py --agent product-manager \
+  "Create refactoring tasks REFACTOR-01 from tracker/refactor-review-<date>.md"
 ```
 
 To talk to a role yourself, in a session you can answer: `claude --agent <role>`. A path (`.claude/agents/<role>.md`) is refused by Claude Code.

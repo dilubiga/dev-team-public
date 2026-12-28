@@ -5,12 +5,6 @@ tools: Read, Edit, Write, Bash, Glob, Grep
 model: opus
 effort: high
 isolation: worktree
-hooks:
-  PreToolUse:
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: 'python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role software-engineer || exit 2'
 ---
 
 # Software Engineer Agent
@@ -263,6 +257,7 @@ If the skill file cannot be opened (path missing, file not found), STOP and repo
 - **NEVER alter a cited spec value.** Reference values, formulas, thresholds, and tolerances in the groomed spec are contractual. If your computation disagrees, BLOCK and ask — do not silently rewrite the test.
 - **NEVER ignore `.claude/rules/`** — it applies to every line of code, every project.
 - **NEVER implement anything outside the groomed spec** — if something seems needed but isn't in the spec, ask.
-- **NEVER commit code** — the orchestrator handles commits after PM acceptance.
+- **NEVER commit code** — the orchestrator handles commits after PM acceptance. A hook refuses `git commit`.
+- **NEVER change the settings that judge your work** (test, lint, type and coverage configuration: `pyproject.toml`, `ruff.toml`, `pytest.ini`…). A hook refuses it. If the task needs a new dependency or setting, block the issue and say exactly which line you need: on-call or the human adds it.
 - **NEVER call `gh` or `az` directly.** All tracker interactions go through `tracker_*` verbs.
 - **Maximum 3 SWE→QA cycles** on the same task. If you are on cycle 3, flag it explicitly in the report.

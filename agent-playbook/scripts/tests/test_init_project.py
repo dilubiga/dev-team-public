@@ -52,7 +52,8 @@ def test_every_part_of_the_team_is_deployed(fresh: Path) -> None:
     for name in ("execute", "verify"):
         assert f".claude/skills/{name}/SKILL.md" in files
     assert not [f for f in files if f.startswith(".claude/commands/") or f.endswith(".sh") and "/hooks/" in f]
-    assert {".worktreeinclude", ".claude/oracles.txt", ".claude/.gitignore", ".github/copilot-instructions.md"} <= set(files)
+    assert {".worktreeinclude", ".claude/oracles.txt", ".claude/.gitignore", ".github/copilot-instructions.md",
+            ".claude/write-scopes.json", ".github/CODEOWNERS"} <= set(files)
 
 
 def test_every_script_named_in_the_project_exists(fresh: Path) -> None:
@@ -114,6 +115,26 @@ def test_upgrade_replaces_only_untouched_files(old: Path, tmp_path: Path) -> Non
     after = snapshot(old)
     assert {n for n in after if after[n] != before.get(n)} == {".claude/hooks/model_sentinel.py", ".claude/settings.json"}
     assert before.keys() <= after.keys()  # nothing deleted
+
+
+def test_agents_wait_for_the_settings_that_carry_their_guards(old: Path, tmp_path: Path,
+                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    """New agent files have no guard of their own: never install them before settings.json is merged."""
+    agent = old / ".claude" / "agents" / "product-manager.md"
+    agent.write_text("old agent\n", encoding="utf-8")
+    known = upgrade_project.blob_id(b"old agent\n")
+    run_init(tmp_path / "ref")
+    waiting = upgrade_project.make_plan(old, tmp_path / "ref", frozenset({known}))
+    assert {".claude/settings.json", ".claude/agents/product-manager.md"} <= set(waiting.review)
+    (old / ".claude" / "settings.json").write_bytes((tmp_path / "ref" / ".claude" / "settings.json").read_bytes())
+    assert ".claude/agents/product-manager.md" in upgrade_project.make_plan(
+        old, tmp_path / "ref", frozenset({known})).replace
+
+
+def test_existing_code_owners_are_kept(tmp_path: Path) -> None:
+    (tmp_path / "CODEOWNERS").write_text("* @me\n", encoding="utf-8")
+    run_init(tmp_path)
+    assert not (tmp_path / ".github" / "CODEOWNERS").exists()
 
 
 def test_upgrade_needs_a_clean_tree(old: Path, tmp_path: Path) -> None:

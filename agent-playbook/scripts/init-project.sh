@@ -228,13 +228,14 @@ copy_if_absent \
     "${TARGET_DIR}/.claude/settings.json"
 
 # Deploy the hooks (Python only, so they run the same on Windows):
-#   guard_bash.py    per-agent PreToolUse guard, wired in each agent's frontmatter
+#   guard_bash.py    PreToolUse Bash: per-role policy, the role comes from agent_type
+#   guard_write_scope.py PreToolUse Write|Edit: per-role write scopes (.claude/write-scopes.json)
 #   guard_oracle.py  PreToolUse Bash: blocks writes to the globs in .claude/oracles.txt
 #   load_env.py      SessionStart: loads env.sh (tracker_*, run_pytest, ...) into every Bash command
 #   trim_output.py   PostToolUse Bash: shortens long pytest output Claude sees
 #   model_sentinel.py Stop/SubagentStop/PostToolUse: logs the model, warns if it is not the expected one
 #   stop_pytest.py   Stop: refuses to end the turn while the suite is red
-# All but the two guards wired per agent are declared in .claude/settings.json. Claude Code only runs
+# All are declared in .claude/settings.json. Claude Code only runs
 # project hooks once the folder is trusted (accept the trust prompt on first launch).
 HOOKS_DST="${TARGET_DIR}/.claude/hooks"
 mkdir_if_absent "${HOOKS_DST}"
@@ -272,6 +273,22 @@ fi
 copy_if_absent \
     "${PLAYBOOK_ROOT}/templates/oracles.txt.template" \
     "${TARGET_DIR}/.claude/oracles.txt"
+
+# What each role may write. Read by guard_write_scope.py and guard_bash.py; adapt it to the project.
+copy_if_absent \
+    "${PLAYBOOK_ROOT}/templates/write-scopes.json.template" \
+    "${TARGET_DIR}/.claude/write-scopes.json"
+
+# Suggested code owners for the files that limit or judge the agents (GitHub reads one of three places).
+CODEOWNERS_DST="${TARGET_DIR}/.github/CODEOWNERS"
+if [[ -f "${CODEOWNERS_DST}" || -f "${TARGET_DIR}/CODEOWNERS" || -f "${TARGET_DIR}/docs/CODEOWNERS" ]]; then
+    skip "CODEOWNERS (already exists)"
+    SKIPPED+=("CODEOWNERS")
+else
+    sed "s|__OWNER__|${OWNER}|g" "${PLAYBOOK_ROOT}/templates/CODEOWNERS.template" > "${CODEOWNERS_DST}"
+    ok "Created .github/CODEOWNERS (owner: ${OWNER})"
+    CREATED+=(".github/CODEOWNERS")
+fi
 
 # Seed env.sh so SWE / QA / execute resolve the Python toolchain uniformly,
 # even on Git Bash for Windows where `pytest` may not be on PATH but `py` is.

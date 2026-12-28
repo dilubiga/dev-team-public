@@ -1,0 +1,16 @@
+# Files that decide what the agents may do, and what judges their work.
+# A pull request that changes one of them needs this owner's review.
+#
+# This file does nothing by itself: on GitHub, protect the main branch and turn on
+# "Require review from Code Owners". Replace the owner below if it is not the right
+# one (a user or a team with write access to the repository).
+
+/.claude/                       @__OWNER__
+/CLAUDE.md                      @__OWNER__
+/.mcp.json                      @__OWNER__
+/.github/                       @__OWNER__
+/.vscode/                       @__OWNER__
+/tests/golden/                  @__OWNER__
+/pyproject.toml                 @__OWNER__
+/.pre-commit-config.yaml        @__OWNER__
+/.npmrc                         @__OWNER__

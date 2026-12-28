@@ -1,16 +1,17 @@
 """PreToolUse guard for the agent team's Bash calls (per role).
 
-Wired into each agent's frontmatter by scripts/build-prompts.sh:
-
-    python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role <agent-name>
-
-It stays silent (allow), or prints a PreToolUse decision ("deny" or "ask")
+Registered once in .claude/settings.json (a plugin's agents ignore frontmatter
+hooks). The role comes from the payload's ``agent_type``; any other session or
+agent is left alone. It stays silent (allow), or prints a PreToolUse decision ("deny" or "ask")
 with a reason the agent can act on. Policies:
 
 - every role: no force push / reset --hard / clean -f / --no-verify, no
   recursive delete of / ~ . *, no reading credential files through Bash
   (the sandbox hides them on macOS/Linux/WSL2, not on native Windows);
-- team roles: no direct `gh` / `az` (use `tracker_*`), no `git push`;
+- team roles: no direct `gh` / `az` (use `tracker_*`), no `git push`, no
+  `git commit` (the orchestrator commits, after the human's approval);
+- every role: files changed through the shell (`>`, `sed -i`, `mv`, `rm`, `cp`,
+  `tee`...) obey the role's scope in .claude/write-scopes.json, like Write/Edit;
 - oncall-engineer: may use `gh` / `az`; `git push` asks the human;
 - product-manager, technical-writer: allow-list only (env, tracker verbs,
   read-only git and file inspection). They have no other execution rights.
@@ -21,9 +22,8 @@ with a reason the agent can act on. Policies:
   to team roles and asks the human for oncall-engineer. Install scripts of a
   freshly compromised package run with the agent's credentials.
 
-A `deny` from agent frontmatter is honoured in every permission mode
-(an `allow` from frontmatter is ignored since 2.1.345, so this hook never
-allows anything). It is a seatbelt, not a sandbox.
+This hook never allows anything: it only denies or asks. A program that writes
+files itself (`python -c`, a formatter) is out of reach. It is a seatbelt, not a sandbox.
 """
 
 from __future__ import annotations
@@ -31,17 +31,24 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from pathlib import Path
 
 from _hooklib import (
     UnparseableCommand,
     Verdict,
     emit_pretooluse,
     program,
+    project_dir,
     read_payload,
+    relative_to_project,
     simple_commands,
+    split_redirects,
+    team_role,
 )
+from guard_oracle import write_targets
+from guard_write_scope import BadScopes, Scope, load_scope
 
-# Roles allowed to call the platform CLIs directly and to push (after asking).
+# Roles allowed to call the platform CLIs directly, to commit, and to push (after asking).
 PLATFORM_ROLES = frozenset({"oncall-engineer"})
 # Roles without general execution rights: only ALLOWED_PROGRAMS run.
 ALLOWLIST_ROLES = frozenset({"product-manager", "technical-writer"})
@@ -51,14 +58,21 @@ DANGEROUS_RM_TARGETS = frozenset({"/", "/*", "~", "~/", "~/*", ".", "./", "..", 
 
 ALLOWED_PROGRAMS = frozenset(
     {"cd", "pwd", "ls", "cat", "head", "tail", "wc", "grep", "rg", "find", "echo", "printf",
-     "test", "[", "true", "false", "date", "check_toolchain", "team_preflight", "sort", "uniq", "diff"}
+     "test", "[", "true", "false", "exit", "date", "check_toolchain", "team_preflight", "sort", "uniq", "diff"}
 )
 READ_ONLY_GIT = frozenset({"status", "diff", "log", "show", "rev-parse", "ls-files", "blame", "branch"})
+
+# git subcommands that create commits.
+COMMITTING = frozenset({"commit", "merge", "cherry-pick", "revert", "rebase", "am"})
+# Generated, git-ignored folders at the project root: clearing them is not a write to the project.
+GENERATED = frozenset({".venv", "venv", "node_modules", "build", "dist", "htmlcov", "logs", ".pytest_cache",
+                       ".ruff_cache", ".mypy_cache", "__pycache__", ".coverage"})
 
 CREDENTIAL_PATH = re.compile(
     r"(^|[/~=])\.ssh(/|$)(?!known_hosts)"
     r"|(^|[/~=])\.(aws|azure|gnupg|okta|snowflake)(/|$)"
     r"|\.config/(gcloud|gh)(/|$)"
+    r"|(^|[/~=])\.claude\.json$|(^|/)\.claude/\.credentials\.json$"
     r"|(^|/)\.vault-token$|(^|/)\.terraformrc$|\.terraform\.d/credentials"
     r"|(^|/)\.netrc$|(^|/)\.git-credentials$|(^|/)\.pypirc$"
     # Home only: a project's own .npmrc holds settings, not tokens.
@@ -112,6 +126,12 @@ def check_git(args: list[str], role: str) -> Verdict | None:
             "deny",
             "Commit hooks are part of the quality gate; `--no-verify` is not allowed. "
             "Fix what the hook reports instead.",
+        )
+    if sub in COMMITTING and role not in PLATFORM_ROLES:
+        return Verdict(
+            "deny",
+            f"The {role} agent never commits (`git {sub}`). Leave the changes uncommitted and report: the "
+            "orchestrator commits after PM acceptance and the human's approval.",
         )
     if sub in ("checkout", "restore") and any(a in (".", "*", ":/") for a in rest):
         return Verdict("ask", "This discards uncommitted changes in the whole tree. Confirm it's intended.")
@@ -275,15 +295,66 @@ def check_command(command: str, role: str) -> Verdict | None:
     return asked
 
 
+def scoped_targets(words: list[str]) -> set[str]:
+    """Files a simple command writes, without git's branch names and unstaging."""
+    redirects = split_redirects(words)[1]
+    if program(words[0]) == "git":
+        args = split_redirects(words[1:])[0]
+        sub = subcommand(args)
+        writes = sub in ("rm", "mv", "restore") or (sub == "checkout" and "--" in args)
+        if not writes or (sub == "restore" and "--staged" in args and "--worktree" not in args):
+            return set(redirects)
+    return {t for t in (*redirects, *write_targets(words)) if t}
+
+
+def check_scope(command: str, root: Path, cwd: Path, scope: Scope) -> str | None:
+    """Return why `command` writes outside the role's scope, or None.
+
+    A target outside the project (/tmp, /dev/null) or in a variable the hook
+    cannot resolve is not judged here.
+    """
+    try:
+        commands = list(simple_commands(command))
+    except UnparseableCommand:
+        return None  # check_command already asks
+    for words in commands:
+        if program(words[0]) == "cd" and len(words) > 1:
+            cwd = cwd / words[1]
+            continue
+        for target in sorted(scoped_targets(words)):
+            if target[0] in "$ \n":  # `$TMP`, or a quoted text such as "> note"
+                rel = relative_to_project(target, root, cwd) if target[0] == "$" else None
+                if rel is None or "$" in rel:
+                    continue
+            else:
+                rel = relative_to_project(target, root, cwd)
+            if rel is None or rel.split("/")[0] in GENERATED or "__pycache__" in rel.split("/"):
+                continue
+            reason = scope.refusal(rel)
+            if reason:
+                return reason
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Per-role PreToolUse guard for Bash.")
-    parser.add_argument("--role", required=True, help="agent name, e.g. software-engineer")
-    role = parser.parse_args(argv).role
+    parser.add_argument("--role", help="fixed role (agent files generated before 2026-12-28); default: agent_type")
+    fixed_role = parser.parse_args(argv).role
 
     payload = read_payload()
-    if payload.get("tool_name") != "Bash":
+    role = fixed_role or team_role(payload)
+    if payload.get("tool_name") != "Bash" or role is None:
         return 0
-    verdict = check_command((payload.get("tool_input") or {}).get("command") or "", role)
+    command = (payload.get("tool_input") or {}).get("command") or ""
+    verdict = check_command(command, role)
+    if verdict is None or verdict.decision != "deny":
+        root = project_dir(payload)
+        try:
+            reason = check_scope(command, root, Path(payload.get("cwd") or root), load_scope(root, role))
+        except BadScopes as exc:
+            reason = f"{exc}; a human must fix it"
+        if reason:
+            verdict = Verdict("deny", f"{reason}. Report what needs changing instead.")
     if verdict is not None:
         emit_pretooluse(verdict, f"guard:{role}")
     return 0

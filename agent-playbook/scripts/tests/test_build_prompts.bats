@@ -31,9 +31,8 @@ teardown() { rm -rf "${TMPDIR}"; }
     grep -q '^model: sonnet$' "${AGENTS_OUT}/sample.md"
     grep -q '^effort: low$' "${AGENTS_OUT}/sample.md"
     ! grep -q 'inherit' "${AGENTS_OUT}/sample.md"
-    grep -q '^hooks:$' "${AGENTS_OUT}/sample.md"
-    grep -qF "command: 'python \"\${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py\" --role sample || exit 2'" "${AGENTS_OUT}/sample.md"
-    ! grep -q 'guard-bash.sh' "${AGENTS_OUT}/sample.md"
+    # The role guards live in settings.json: a plugin's agents ignore frontmatter hooks
+    [ "$(grep -c '^hooks:' "${AGENTS_OUT}/sample.md")" -eq 0 ]
 }
 
 @test "build-prompts: emits a Copilot chatmode with Copilot frontmatter" {

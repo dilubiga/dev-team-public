@@ -348,7 +348,11 @@ The refactoring reviewer is invoked manually, not by `/execute`. It works the sa
 claude --agent refactoring-reviewer "Review the src/pricing/ module"
 ```
 
-The reviewer produces a report under `tracker/refactor-review-<date>.md` and (if asked) creates one backlog item per finding via `tracker_create_issue` — so the resulting tasks land in whichever backend the project uses.
+The reviewer is read-only: its report is its final message. Save it as `tracker/refactor-review-<date>.md`, choose the tasks to keep (Gate 6), then have the PM create them in whichever backend the project uses:
+
+```bash
+claude --agent product-manager "Create refactoring tasks REFACTOR-01 and REFACTOR-03 from tracker/refactor-review-<date>.md"
+```
 
 ---
 
@@ -416,7 +420,7 @@ specific workflow steps to obra/superpowers skill files at
 | software-engineer | `receiving-code-review` | rework after QA fail |
 | tester | `verification-before-completion` | running tests / writing report |
 | tester | `systematic-debugging` | investigating failures |
-| refactoring-reviewer | `requesting-code-review`, `writing-plans` | review report |
+| refactoring-reviewer | `requesting-code-review` | review report |
 | oncall-engineer | `systematic-debugging`, `verification-before-completion` | incident response |
 
 To port the team to a new project: run `init-project.sh`, then walk through
@@ -432,7 +436,9 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 | Layer | Where | What it does |
 |---|---|---|
 | **Tool lists** | `tools:` in each agent's frontmatter | The tester has no Edit/Write; the refactoring reviewer has no Edit. "Never fixes code" is a capability, not a request. |
-| **Guard hook** | `hooks/guard_bash.py`, wired per agent via frontmatter `hooks:` | Runs before every Bash call. Policy depends on the role (table below). |
+| **Role guard, shell** | `hooks/guard_bash.py`, declared once in `.claude/settings.json` | Runs before every Bash call. The role comes from `agent_type` (`tester` or `dev-team:tester`); your own session and other agents are left alone. Policy below. |
+| **Role guard, files** | `hooks/guard_write_scope.py` + `.claude/write-scopes.json` | What each role may write, with Write/Edit or through the shell. Adapt the JSON to the project; only a human can change it. |
+| **Code owners** | `.github/CODEOWNERS` (from `templates/CODEOWNERS.template`) | A suggestion: takes effect once the main branch requires code-owner review. |
 | **Team permissions** | `.claude/settings.json` (from `templates/settings.json.template`) | Applies to everyone in the project, human included: routine toolchain allowed; push / `rm` / `gh` / `az` / installs ask first; force-push, hard reset, `--no-verify` and secret files (`.env`, keys, `~/.ssh`, cloud, npm, GitHub and git credentials) denied. |
 | **Sandbox** (macOS, Linux, WSL2) | `sandbox` in the same file | Bash can only write inside the project and can't read those credentials, whatever the program. **Not available on native Windows**, where the layers above are all you have. |
 | **Pre-commit verdict** | `/verify` (`scripts/verify.py`) | One OK/KO from ruff, mypy, pytest and the oracle manifest. `/execute` runs it before offering a commit. Only a human can accept an oracle change (`--write-manifest`). |
@@ -447,10 +453,21 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 |---|---|---|
 | `gh …` / `az …` directly | allowed | **denied** — use `tracker_*` verbs |
 | `git push` | asks the human | **denied** (Gate 3 is the human's) |
+| `git commit`, `merge`, `rebase`… | allowed | **denied** (the orchestrator commits) |
 | force / mirror push, deleting remote branches | **denied** | **denied** |
 | `git reset --hard`, `git clean -f`, `git commit --no-verify` | **denied** | **denied** |
 | `rm -r` of `/`, `~`, `.`, `*` | **denied** | **denied** |
 | `git checkout .` / `git restore .` | asks | asks |
+
+| Role | May write (defaults of `.claude/write-scopes.json`) |
+|---|---|
+| product-manager, qa-reviewer, refactoring-reviewer | nothing (the PM writes through `tracker_*`) |
+| software-engineer | everything except test, lint, type and coverage settings |
+| tester | test files |
+| technical-writer | `_docs/`, except the process documents |
+| oncall-engineer | configuration, CI, dependencies, `.gitignore`; never `src/`, tests, hooks or settings |
+
+`.github/workflows/`, `.claude/` and the oracles stay closed to every agent, on-call included.
 
 The guard sees through `sudo`, `env X=1`, pipes, `&&`/`;`, `$(…)`, backticks and `bash -c '…'`, and ignores heredoc bodies and quoted strings (so a QA report *mentioning* `gh` is fine). It is a seatbelt, not a sandbox: it stops accidents, not a determined adversary. Change the policy in `hooks/guard_bash.py`; tests are in `hooks/tests/` (`make test-hooks`).
 
@@ -535,7 +552,7 @@ The **per-project** `.claude/` layout that Claude Code actually reads:
     ├── project.env                    ← GitHub-project IDs + skills path (per-project)
     ├── PORTING.md                     ← Per-project setup checklist
     ├── settings.json                  ← Team permission policy (commit it)
-    ├── hooks/                         ← guard_bash.py (per agent), guard_oracle.py, trim_output.py, stop_pytest.py, model_sentinel.py
+    ├── hooks/                         ← guard_bash.py, guard_write_scope.py (per role), guard_oracle.py, trim_output.py, stop_pytest.py, model_sentinel.py
     └── copilot-instructions.md
 ```
 

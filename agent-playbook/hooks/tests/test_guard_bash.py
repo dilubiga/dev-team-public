@@ -31,7 +31,7 @@ def decision(command: str, role: str = SWE) -> str:
         "${PYTEST} -q tests/",
         "python -m ruff check . && python -m black --check .",
         "git status && git diff --stat",
-        "git add src/foo.py && git commit -m 'feat: add foo'",
+        "git add src/foo.py && git diff --cached",
         "git checkout -b feature/x",
         "rm -rf build/ dist/ .pytest_cache",
         "rm tracker/001-old.todo.md",
@@ -137,7 +137,7 @@ def test_deny_wins_over_ask_in_compound_command() -> None:
     assert decision("git push -u origin main && gh run list --limit 1; rm -rf /", ONCALL) == "deny"
 
 
-# ── End to end as Claude Code invokes it: python guard_bash.py --role <role> ──────────
+# ── End to end with a fixed --role: agent files generated before the hooks moved to settings.json ──
 def run_hook(payload: dict, role: str = SWE) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(HOOKS_DIR / "guard_bash.py"), "--role", role],

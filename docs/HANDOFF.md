@@ -20,7 +20,8 @@
 3. ~~**PR #5**~~ : fusionnée le 2026-12-24.
 4. **projet-prive, mise à niveau** : en cours, faite par le propriétaire sur une branche locale de ce projet privé. Les détails ne vont pas dans ce dépôt public : demander l'état au propriétaire.
 5. **Lancement des agents (issue #7)** : `/execute` passe par `run_headless.py --agent <rôle>`. Le chemin `.claude/agents/X.md` était refusé par Claude Code. Reste à valider avec de vrais agents (issue #12).
-6. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+6. **Limites par rôle (issue #8)** : les gardes sont déclarées une seule fois dans `settings.json` et lisent `agent_type`. Ce que chaque rôle peut écrire est dans `.claude/write-scopes.json`. On-call ne modifie toujours pas `.github/workflows/` : il donne le patch à un humain.
+7. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
 - Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.
@@ -44,6 +45,7 @@
 ## Pièges connus
 - Mise à niveau d'un projet : `settings.local.json` s'ajoute à `settings.json`. Des règles larges (`python`, `bash`) y annulent les nouvelles protections. Le relire à chaque mise à niveau.
 - `stop_pytest.py` lance toute la suite à chaque fin de tour. Avant de l'activer, vérifier que les tests ne peuvent pas atteindre une vraie base (une suite d'intégration peut supprimer les tables).
+- Les agents générés n'ont plus de garde dans leur frontmatter. Fusionner `settings.json` avant de remplacer les agents : `upgrade_project.py` les retient tant que ce n'est pas fait.
 - Une seule valeur invalide dans `settings.json` désactive tout le fichier, hooks et permissions compris.
 - Relancer `init-project.sh` sur un ancien projet ne branche pas les nouveaux hooks : utiliser `upgrade_project.py`.
 - Sous sandbox, `git add -A` échoue sur les fichiers protégés : passer par `worktree_handoff.py`.

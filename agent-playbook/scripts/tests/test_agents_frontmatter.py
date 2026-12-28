@@ -33,28 +33,25 @@ def test_explicit_model_and_effort(role: str) -> None:
     assert data["effort"] in EFFORTS
 
 
-def test_qa_reviewer_cannot_write_or_execute() -> None:
-    data = frontmatter("qa-reviewer")
-    assert {t.strip() for t in data["tools"].split(",")} == {"Read", "Grep", "Glob"}
-    assert data["model"] == "haiku"
-    assert "hooks" not in data  # no Bash, so no Bash guard needed
+def tools(role: str) -> set[str]:
+    return {t.strip() for t in frontmatter(role)["tools"].split(",")}
+
+
+@pytest.mark.parametrize("role", ["qa-reviewer", "refactoring-reviewer"])
+def test_reviewers_only_read(role: str) -> None:
+    assert tools(role) == {"Read", "Grep", "Glob"}
+
+
+def test_pm_has_no_file_writing_tool() -> None:
+    assert tools("product-manager") == {"Read", "Grep", "Glob", "Bash"}
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_no_frontmatter_hooks(role: str) -> None:
+    """A plugin's agents ignore them: the guards live in settings.json (hooks/tests/test_role_guards.py)."""
+    assert "hooks" not in frontmatter(role)
 
 
 def test_only_swe_is_isolated() -> None:
     assert {r for r in ROLES if frontmatter(r).get("isolation")} == {"software-engineer"}
     assert frontmatter("software-engineer")["isolation"] == "worktree"
-
-
-@pytest.mark.parametrize("role", [r for r in ROLES if r != "qa-reviewer"])
-def test_bash_roles_have_fail_closed_python_guard(role: str) -> None:
-    bash = [m for m in frontmatter(role)["hooks"]["PreToolUse"] if m["matcher"] == "Bash"]
-    command = bash[0]["hooks"][0]["command"]
-    assert command.startswith("python ") and f"guard_bash.py\" --role {role}" in command
-    assert command.endswith("|| exit 2")
-
-
-def test_tester_writes_only_tests_with_literal_globs() -> None:
-    hooks = frontmatter("tester")["hooks"]["PreToolUse"]
-    command = next(m for m in hooks if m["matcher"] == "Write|Edit")["hooks"][0]["command"]
-    for glob in ("tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"):
-        assert f"--allow '{glob}'" in command

@@ -24,11 +24,21 @@ Decision = Literal["deny", "ask"]
 
 # Words that run the next word as a command: `sudo gh …`, `env X=1 az …`.
 COMMAND_PREFIXES = frozenset({"sudo", "env", "command", "exec", "time", "nohup", "nice", "builtin", "xargs"})
+# Shell syntax in front of a command: `|| { echo …; exit 1; }`, `if gh …; then …; fi`.
+KEYWORDS = frozenset({"{", "}", "!", "if", "then", "elif", "else", "fi", "while", "until", "do", "done"})
 SHELLS = frozenset({"bash", "sh", "zsh", "dash"})
 SEPARATORS = frozenset({";", "&&", "||", "|", "&", "(", ")", "\n", "|&", ";;"})
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 HEREDOC_START = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 REDIRECT = re.compile(r"^(?:[0-9]*|&)>>?\|?(.*)$")  # >f  >>f  2>f  &>f  (target may be the next word)
+
+
+# The team's agents. Any other session or agent is none of the role guards' business.
+TEAM_ROLES = frozenset({"product-manager", "software-engineer", "tester", "qa-reviewer", "technical-writer",
+                        "oncall-engineer", "refactoring-reviewer"})
+PLUGIN_PREFIX = "dev-team:"
+# Where Claude Code puts the worktree of an agent with `isolation: worktree`.
+AGENT_WORKTREE = re.compile(r"^\.claude/worktrees/[^/]+/(?=.)")
 
 
 @dataclass(frozen=True)
@@ -60,6 +70,17 @@ def read_payload() -> dict[str, Any]:
 def project_dir(payload: dict[str, Any]) -> Path:
     """The project root: $CLAUDE_PROJECT_DIR, else the payload's cwd."""
     return Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd()).resolve()
+
+
+def team_role(payload: dict[str, Any]) -> str | None:
+    """The team role behind this call, or None (main session, another agent).
+
+    ``agent_type`` is set inside a subagent and in a session started with
+    ``--agent``; a plugin's agent carries the plugin's name (``dev-team:tester``).
+    """
+    agent = payload.get("agent_type")
+    role = agent.removeprefix(PLUGIN_PREFIX) if isinstance(agent, str) else None
+    return role if role in TEAM_ROLES else None
 
 
 def emit_pretooluse(verdict: Verdict, tag: str) -> None:
@@ -134,11 +155,11 @@ def program(word: str) -> str:
 
 
 def strip_prefixes(words: list[str]) -> list[str]:
-    """Skip env assignments and wrapper commands to reach the real program."""
+    """Skip shell keywords, env assignments and wrapper commands to reach the real program."""
     i = 0
     while i < len(words):
         word = words[i]
-        if ASSIGNMENT.match(word):
+        if ASSIGNMENT.match(word) or word in KEYWORDS:
             i += 1
         elif program(word) in COMMAND_PREFIXES:
             i += 1
@@ -227,11 +248,15 @@ def static_prefix(pattern: str) -> str:
 
 
 def relative_to_project(path: str, root: Path, cwd: Path) -> str | None:
-    """Return `path` as a POSIX path relative to `root`, or None if outside it."""
+    """Return `path` as a POSIX path relative to `root`, or None if outside it.
+
+    A file in an agent's worktree gets the path it has in the project: the hooks'
+    project directory stays the main checkout while the agent works in its copy.
+    """
     expanded = os.path.expanduser(os.path.expandvars(path))
     candidate = Path(expanded) if os.path.isabs(expanded) else cwd / expanded
     try:
         rel = Path(os.path.normpath(candidate)).relative_to(root)
     except ValueError:
         return None
-    return rel.as_posix() if str(rel) != "." else "."
+    return AGENT_WORKTREE.sub("", rel.as_posix())

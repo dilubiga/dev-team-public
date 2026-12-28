@@ -1,0 +1,98 @@
+{
+  "product-manager": {
+    "allow": []
+  },
+  "software-engineer": {
+    "deny": [
+      "**/pyproject.toml",
+      "**/setup.cfg",
+      "**/tox.ini",
+      "**/pytest.ini",
+      "**/.pytest.ini",
+      "**/ruff.toml",
+      "**/.ruff.toml",
+      "**/mypy.ini",
+      "**/.mypy.ini",
+      "**/.flake8",
+      "**/.pylintrc",
+      "**/.coveragerc",
+      "**/pyrightconfig.json",
+      ".pre-commit-config.yaml",
+      "**/.eslintrc*",
+      "**/eslint.config.*",
+      "**/jest.config.*",
+      "**/vitest.config.*"
+    ]
+  },
+  "tester": {
+    "allow": [
+      "tests/**",
+      "**/test_*.py",
+      "**/*_test.py",
+      "**/conftest.py"
+    ]
+  },
+  "qa-reviewer": {
+    "allow": []
+  },
+  "technical-writer": {
+    "allow": [
+      "_docs/**"
+    ],
+    "deny": [
+      "_docs/PROCESS.md",
+      "_docs/*TRACKER-GUIDE.md"
+    ]
+  },
+  "oncall-engineer": {
+    "allow": [
+      ".gitignore",
+      ".gitattributes",
+      ".dockerignore",
+      ".editorconfig",
+      ".pre-commit-config.yaml",
+      ".github/**",
+      ".gitlab-ci.yml",
+      "azure-pipelines*.yml",
+      ".azure-pipelines/**",
+      "Makefile",
+      "Dockerfile*",
+      "docker-compose*.yml",
+      "compose*.yml",
+      "**/pyproject.toml",
+      "**/setup.cfg",
+      "**/tox.ini",
+      "**/pytest.ini",
+      "**/ruff.toml",
+      "**/.ruff.toml",
+      "**/mypy.ini",
+      "**/.flake8",
+      "**/.coveragerc",
+      "**/pyrightconfig.json",
+      "**/requirements*.txt",
+      "**/requirements*.in",
+      "**/constraints*.txt",
+      "requirements/**",
+      "**/environment*.yml",
+      "**/uv.lock",
+      "**/poetry.lock",
+      "**/Pipfile",
+      "**/Pipfile.lock",
+      "**/package.json",
+      "**/package-lock.json",
+      "**/pnpm-lock.yaml",
+      "**/yarn.lock",
+      ".claude/project.env",
+      "tracker/**"
+    ],
+    "deny": [
+      "src/**",
+      "tests/**",
+      ".claude/hooks/**",
+      ".claude/settings*.json"
+    ]
+  },
+  "refactoring-reviewer": {
+    "allow": []
+  }
+}

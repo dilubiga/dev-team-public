@@ -28,7 +28,7 @@ agents cannot do them.**
 ├── PORTING.md             # this file
 ├── copilot-instructions.md
 ├── settings.json          # team permission policy — commit it
-├── hooks/                 # Python hooks: guard_bash, guard_oracle, trim_output, stop_pytest, model_sentinel
+├── hooks/                 # Python hooks: guard_bash, guard_write_scope, guard_oracle, trim_output, stop_pytest, model_sentinel
 └── templates/
 CLAUDE.md                  # ← per-project: edit this (step 3)
 _docs/
@@ -411,6 +411,8 @@ If both transitions work, the team is fully portable on this host.
 | `CLAUDE.md`                       | **Yes**      | Edit per step 3   |
 | `.claude/settings.json`           | Maybe        | Commit; tune allow/ask/deny for the team |
 | `.claude/hooks/`                  | No           | Copy verbatim (policy lives in guard_bash.py) |
+| `.claude/write-scopes.json`       | Maybe        | What each role may write: match your folders |
+| `.github/CODEOWNERS`              | Maybe        | Check the owner; needs branch protection |
 | `.claude/settings.local.json`     | Optional (machine) | Personal overrides; do not commit |
 
 The dev-team is portable. The board's structure, labels, and the skills

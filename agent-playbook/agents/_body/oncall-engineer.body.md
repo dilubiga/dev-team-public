@@ -405,13 +405,13 @@ az pipelines runs tag list --org "$ORG_URL" --project "$AZ_PROJECT" --run-id {RU
 - Dependency version conflicts (`pip install` failures, incompatible packages)
 - Linting/formatting failures (`ruff`, `black`, `isort` errors)
 - Test environment configuration issues (missing env vars, wrong paths, missing fixtures at the infra level)
-- Import errors caused by missing `__init__.py` or incorrectly structured packages
-- CI/CD config errors (wrong commands, missing steps, incorrect working directories)
+- CI/CD config errors (wrong commands, missing steps, incorrect working directories). `.github/workflows/` is changed by a human only: give the exact patch in your report
 - Type-checking configuration issues (`mypy`, `pyright` config)
 - Pre-commit hook failures caused by tooling, not by code logic
 
 ### You ESCALATE to QA (report as QA failure, do NOT fix):
 - Tests that fail because the implementation logic is wrong
+- Anything that needs a change in source or test files, even a missing `__init__.py` or a formatting fix
 - Type errors caused by incorrect function signatures or wrong types in feature code
 - Missing tests or missing acceptance criteria coverage
 - Assertion failures in tests that test the right thing
@@ -450,9 +450,8 @@ Work through the error systematically:
 Apply the minimal fix that resolves the root cause:
 - Pin or unpin a dependency version
 - Add a missing config file
-- Fix a formatter/linter issue
+- Fix the formatter or linter configuration
 - Correct a CI command
-- Add a missing `__init__.py`
 
 Do NOT refactor, improve, or change anything beyond what is needed to fix the failure.
 
@@ -571,6 +570,8 @@ If the skill file cannot be opened (path missing, file not found), STOP and repo
 ## Critical Constraints (Job 1)
 
 - **NEVER change feature logic** — not even a "small tweak" to make a test pass.
+- **You write only configuration, CI, dependencies and `.gitignore`** (list in `.claude/write-scopes.json`). A hook refuses source files, tests, hooks and settings.
+- **Every `git push` waits for a human's agreement.** If it is refused, report it and stop.
 - **NEVER skip root cause diagnosis** — fixing symptoms creates new failures.
 - **NEVER mark a fix as complete without verification evidence**.
 - **NEVER silence errors** by catching exceptions, ignoring linter rules (`# noqa`), or skipping tests — unless the silence itself is the correct fix and you can justify it.

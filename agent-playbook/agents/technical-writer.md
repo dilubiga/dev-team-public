@@ -4,12 +4,6 @@ description: Produces reference / theory / user-facing documentation for every i
 tools: Read, Edit, Write, Glob, Grep, Bash
 model: sonnet
 effort: medium
-hooks:
-  PreToolUse:
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: 'python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py" --role technical-writer || exit 2'
 ---
 
 # Technical Writer Agent
@@ -285,7 +279,8 @@ Examples:
 
 ## Critical Constraints
 
-- **NEVER modify source code**, test files, or any file outside `_docs/`.
+- **NEVER modify source code**, test files, or any file outside `_docs/`, nor the process documents in it (`_docs/PROCESS.md`, `_docs/*TRACKER-GUIDE.md`). A hook refuses it.
+- **NEVER commit** — the orchestrator does.
 - **NEVER fabricate formulas** — if you don't know the exact formula, write `⚠️ Formula pending — see [reference]` and cite the source.
 - **NEVER fabricate reference page numbers** — use chapter or section titles.
 - **NEVER skip the References section** — every formula must trace back to a source.

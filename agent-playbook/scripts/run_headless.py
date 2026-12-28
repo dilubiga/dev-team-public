@@ -1,7 +1,13 @@
 """Run ``claude -p`` unattended, with limits, a log line and an honest exit code.
 
+    python .claude/scripts/run_headless.py --agent tester "Test issue #7"
     python .claude/scripts/run_headless.py --model sonnet --permission-mode default \\
-        --max-turns 15 --max-budget-usd 0.50 --agent oncall-engineer "Why is CI red?"
+        --max-turns 15 --max-budget-usd 0.50 "Summarise the last CI failure"
+
+``--agent`` takes a name (``tester``, or ``dev-team:tester`` from a plugin), never
+a path: Claude Code answers "not found" to a path. A role of the team has its
+own limits (ROLE_LIMITS) and its model comes from its agent file; an option on
+the command line wins. Any other run must state its limits.
 
 Always passed to Claude: ``--max-turns``, ``--max-budget-usd``, an explicit
 ``--permission-mode`` (never bypassPermissions), ``--output-format json`` and
@@ -42,9 +48,49 @@ BLOCKED = re.compile(r"^\W*(?:[A-Z]+ )+BLOCKED\b", re.MULTILINE)
 EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4}
 
 
+AGENT_NAME = re.compile(r"[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?")
+PLUGIN_PREFIX = "dev-team:"
+
+
+@dataclass(frozen=True)
+class RoleLimits:
+    """Ceilings for one run of a role. Reaching one is an error, not a result."""
+
+    max_turns: int
+    max_budget_usd: float
+    permission_mode: str = "default"
+
+
+# A role that needs more than this is usually stuck: a bounded failure costs less than a runaway one.
+ROLE_LIMITS = {
+    "product-manager": RoleLimits(40, 5.0),
+    "software-engineer": RoleLimits(80, 10.0),
+    "tester": RoleLimits(60, 5.0),
+    "qa-reviewer": RoleLimits(20, 1.0),
+    "technical-writer": RoleLimits(40, 3.0),
+    "oncall-engineer": RoleLimits(60, 5.0),
+    "refactoring-reviewer": RoleLimits(40, 5.0),
+}
+
+
+def role_of(agent: str) -> str:
+    """The team role behind an agent name, with or without the plugin prefix."""
+    return agent.removeprefix(PLUGIN_PREFIX)
+
+
+def agent_model(agent: str, root: Path) -> str:
+    """The ``model:`` of the deployed agent file, or "" (no file, or "inherit")."""
+    file = root / ".claude" / "agents" / f"{role_of(agent)}.md"
+    if not file.is_file():
+        return ""
+    parts = file.read_text(encoding="utf-8").split("---", 2)
+    match = re.search(r"^model:[ \t]*(\S+)", parts[1], re.MULTILINE) if len(parts) == 3 else None
+    return match.group(1) if match and match.group(1) != "inherit" else ""
+
+
 @dataclass(frozen=True)
 class RunConfig:
-    """Limits and options of one run. Limits have no default on purpose."""
+    """Limits and options of one run. Limits have no default here on purpose."""
 
     model: str
     max_turns: int
@@ -61,6 +107,8 @@ class RunConfig:
             raise ValueError("max_turns, max_budget_usd and timeout_s must be positive")
         if self.permission_mode not in PERMISSION_MODES:
             raise ValueError(f"permission_mode must be one of {', '.join(PERMISSION_MODES)}")
+        if self.agent and not AGENT_NAME.fullmatch(self.agent):
+            raise ValueError(f"agent must be a name such as tester or dev-team:tester, not a path: {self.agent}")
 
     def command(self) -> list[str]:
         """The claude command line; the prompt goes through stdin."""
@@ -174,11 +222,11 @@ def append(log: Path, record: RunRecord) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("prompt", nargs="?", help="omit to read it from stdin")
-    parser.add_argument("--model", required=True, help="alias or full model ID (exact version)")
-    parser.add_argument("--max-turns", type=int, required=True)
-    parser.add_argument("--max-budget-usd", type=float, required=True)
-    parser.add_argument("--permission-mode", choices=PERMISSION_MODES, required=True)
-    parser.add_argument("--agent", default="")
+    parser.add_argument("--model", help="alias or full model ID (exact version); default: the agent file's model")
+    parser.add_argument("--max-turns", type=int, help="default: the role's limit")
+    parser.add_argument("--max-budget-usd", type=float, help="default: the role's limit")
+    parser.add_argument("--permission-mode", choices=PERMISSION_MODES, help="default: the role's mode")
+    parser.add_argument("--agent", default="", help="agent name, not a path")
     parser.add_argument("--label", default="", help="free text for the log")
     parser.add_argument("--timeout", type=int, default=1800, help="seconds")
     parser.add_argument("--allow-denials", action="store_true", help="a refused tool call is not a failure")
@@ -189,6 +237,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="run_headless: %(message)s")
     extra = (["--settings", args.settings] if args.settings else []) + (
         ["--allowedTools", *args.allowed_tools] if args.allowed_tools else [])
+    if args.agent and not AGENT_NAME.fullmatch(args.agent):
+        parser.error(f"--agent takes a name such as tester or dev-team:tester, not a path: {args.agent}")
+    limits = ROLE_LIMITS.get(role_of(args.agent))
+    if limits:
+        args.max_turns = limits.max_turns if args.max_turns is None else args.max_turns
+        args.max_budget_usd = limits.max_budget_usd if args.max_budget_usd is None else args.max_budget_usd
+        args.permission_mode = args.permission_mode or limits.permission_mode
+    args.model = args.model or (agent_model(args.agent, Path.cwd()) if args.agent else "")
+    missing = [flag for flag, value in (("--model", args.model), ("--max-turns", args.max_turns),
+                                        ("--max-budget-usd", args.max_budget_usd),
+                                        ("--permission-mode", args.permission_mode)) if value in (None, "")]
+    if missing:
+        parser.error(f"missing {', '.join(missing)}: only a role of the team has defaults")
     try:
         cfg = RunConfig(args.model, args.max_turns, args.max_budget_usd, args.permission_mode, args.agent, args.label,
                         args.timeout, args.allow_denials, tuple(extra))

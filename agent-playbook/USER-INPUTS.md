@@ -255,8 +255,8 @@ area path, and prints the tag vocabulary the agents will use. Makes no writes.
 ### Agent invocations
 
 ```bash
-claude --agent .claude/agents/oncall-engineer.md "Initialise the GitHub repo for <ABSOLUTE-PROJECT-PATH>"
-claude --agent .claude/agents/refactoring-reviewer.md "Review module <PATH/TO/MODULE>/"
+claude --agent oncall-engineer "Initialise the GitHub repo for <ABSOLUTE-PROJECT-PATH>"
+claude --agent refactoring-reviewer "Review module <PATH/TO/MODULE>/"
 ```
 
 ---

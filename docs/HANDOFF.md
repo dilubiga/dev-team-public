@@ -19,12 +19,16 @@
 2. ~~**Windows, phases 3, 5, 6 et 7**~~ : fait le 2026-12-24.
 3. ~~**PR #5**~~ : fusionnée le 2026-12-24.
 4. **projet-prive, mise à niveau** : en cours, faite par le propriétaire sur une branche locale de ce projet privé. Les détails ne vont pas dans ce dépôt public : demander l'état au propriétaire.
-5. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+5. **Lancement des agents (issue #7)** : `/execute` passe par `run_headless.py --agent <rôle>`. Le chemin `.claude/agents/X.md` était refusé par Claude Code. Reste à valider avec de vrais agents (issue #12).
+6. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
 - Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.
 - Les gardes par rôle dans un vrai run d'agent (tests unitaires seulement).
 - `/execute` sur un ticket complet, sous sandbox ou avec le vrai `software-engineer`.
+- L'isolation en worktree du SWE quand il est lancé par `run_headless.py --agent` : la doc ne la garantit que pour l'outil Agent. `worktree_handoff.py` gère les deux cas.
+- Les plafonds par rôle (`ROLE_LIMITS`) : les tours viennent d'une version voisine du framework, les dollars sont une estimation.
+- Les refus de permission dans un run sans humain : un seul refus donne le code 3 et arrête le ticket.
 - Une vraie bascule automatique de modèle.
 - Le tracker GitHub contre un vrai tableau : tests avec un faux `gh` seulement. Essai prévu par le propriétaire : lister, afficher, créer, déplacer puis fermer un ticket de test.
 - Le banc de modèles sature (27/27) : il compare les coûts, pas la qualité.

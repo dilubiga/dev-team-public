@@ -151,35 +151,39 @@ After completing a batch:
 This loop continues without human intervention unless a gate is hit.
 
 ### Agent Invocation Syntax
+The orchestrator launches each role by **name**, through the wrapper that sets its turn and dollar limits:
+
 ```bash
 # PM grooming
-claude --agent .claude/agents/product-manager.md \
+run_py .claude/scripts/run_headless.py --agent product-manager \
   "Groom task tracker/NNN-description.todo.md"
 
 # SWE implementation
-claude --agent .claude/agents/software-engineer.md \
+run_py .claude/scripts/run_headless.py --agent software-engineer \
   "Implement task tracker/NNN-description.groomed.md"
 
 # QA verification
-claude --agent .claude/agents/tester.md \
+run_py .claude/scripts/run_headless.py --agent tester \
   "Verify task tracker/NNN-description.in-progress.md"
 
 # PM acceptance
-claude --agent .claude/agents/product-manager.md \
+run_py .claude/scripts/run_headless.py --agent product-manager \
   "Acceptance review for task tracker/NNN-description.in-progress.md"
 
 # Technical Writer (after PM accept, GitHub mode)
-claude --agent .claude/agents/technical-writer.md \
+run_py .claude/scripts/run_headless.py --agent technical-writer \
   "Write theory documentation for issue #NNN in repo <your-github-user>/<your-repo>"
 
 # On-Call (as needed)
-claude --agent .claude/agents/oncall-engineer.md \
+run_py .claude/scripts/run_headless.py --agent oncall-engineer \
   "Diagnose failure: [paste error summary]"
 
 # Refactoring review (manual, not part of main loop)
-claude --agent .claude/agents/refactoring-reviewer.md \
+run_py .claude/scripts/run_headless.py --agent refactoring-reviewer \
   "Review module src/pricing/"
 ```
+
+To talk to a role yourself, in a session you can answer: `claude --agent <role>`. A path (`.claude/agents/<role>.md`) is refused by Claude Code.
 
 ### Commit Protocol
 After PM acceptance and **human approval of the diff**:
@@ -383,7 +387,7 @@ Normal pipeline begins (PM groom → SWE → QA → PM accept → commit → pus
 
 **Invocation:**
 ```bash
-claude --agent .claude/agents/oncall-engineer.md \
+claude --agent oncall-engineer \
   "Initialise the repo for /path/to/project"
 ```
 

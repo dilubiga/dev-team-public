@@ -175,7 +175,7 @@ When an agent appends `## Agent Questions` to a task file:
 grep -rl "## Agent Questions" tracker/
 
 # Resume a blocked task after answering
-claude --agent .claude/agents/product-manager.md \
+claude --agent product-manager \
   "Groom task tracker/005-blocked-task.todo.md (questions have been answered)"
 ```
 

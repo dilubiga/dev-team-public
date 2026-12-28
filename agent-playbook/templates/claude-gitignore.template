@@ -3,5 +3,6 @@ model-log.jsonl
 handoff/
 review/
 evidence/
+breaker/
 worktrees/
 __pycache__/

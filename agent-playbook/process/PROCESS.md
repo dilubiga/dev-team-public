@@ -203,6 +203,7 @@ git commit -m "[TASK-NNN] brief description of what was implemented"
 QA FAIL cycle 1 → return task to SWE, append QA report
 QA FAIL cycle 2 → return task to SWE, append QA report (second)
 QA FAIL cycle 3 → STOP, escalate to human: "Task NNN has failed QA 3 times. Human review needed."
+3 returns in all (QA FAIL + PM REJECTED), or 2 failed runs in a row of one role → the breaker stops the task; the others carry on
 
 PM REJECT → return task to SWE with rejection notes
             If PM rejects after cycle 2 QA pass → consider re-grooming:

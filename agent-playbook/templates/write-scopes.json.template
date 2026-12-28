@@ -21,7 +21,8 @@
       "**/.eslintrc*",
       "**/eslint.config.*",
       "**/jest.config.*",
-      "**/vitest.config.*"
+      "**/vitest.config.*",
+      "tests/acceptance/**"
     ]
   },
   "tester": {

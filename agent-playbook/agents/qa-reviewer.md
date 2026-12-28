@@ -38,6 +38,8 @@ Only defects that change behaviour. In order of priority:
 
 Every finding needs a concrete failure: the input, what the code does, and what the spec requires. If you cannot state one, leave the finding out.
 
+Every `file:line` must be one you opened with `Read` in this session, at that line. The launcher checks that it exists, and the tester drops a finding whose reference is wrong. Never cite a paper, a URL or a rule from memory.
+
 ## Output (your final message, nothing after it)
 
 ```

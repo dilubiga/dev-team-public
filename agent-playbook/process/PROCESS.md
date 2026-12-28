@@ -39,6 +39,12 @@ If this document conflicts with an agent's instructions, this document wins.
                  │
                  ▼
   ┌──────────────────────────┐
+  │   QA — Acceptance tests  │  Writes tests/acceptance/ from the spec,
+  │   (before any code)      │  the human approves them, SWE cannot edit
+  └──────────────┬───────────┘
+                 │
+                 ▼
+  ┌──────────────────────────┐
   │   SWE — Implementation   │  Reads spec, writes tests first (TDD),
   │   *.groomed.md           │  implements, runs suite
   │   [STOP if unclear]      │──► *.in-progress.md + implementation report
@@ -204,6 +210,9 @@ QA FAIL cycle 1 → return task to SWE, append QA report
 QA FAIL cycle 2 → return task to SWE, append QA report (second)
 QA FAIL cycle 3 → STOP, escalate to human: "Task NNN has failed QA 3 times. Human review needed."
 3 returns in all (QA FAIL + PM REJECTED), or 2 failed runs in a row of one role → the breaker stops the task; the others carry on
+
+QA FAIL needs proof (failing test or command output). Style, older problems and anything unproven are observations: they never send a task back.
+SWE or QA blocked by a question → the PM answers from the spec, the docs or the code; the human is asked only what is left
 
 PM REJECT → return task to SWE with rejection notes
             If PM rejects after cycle 2 QA pass → consider re-grooming:

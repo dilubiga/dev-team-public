@@ -3,10 +3,13 @@
 Used by the ``/verify`` skill and by ``/execute`` before the commit gate.
 
     run_py .claude/scripts/verify.py                    # agents and humans; exit 0 = OK, 1 = KO
+    run_py .claude/scripts/verify.py --lint             # ruff only
     python .claude/scripts/verify.py --write-manifest   # humans only, after reviewing an oracle change
 
 Checks:
-    ruff    ``ruff check .``
+    ruff    errors this change adds: files that differ from the last commit, minus the errors
+            they already had. Older errors are counted in the summary, and do not block.
+            Outside git, every error counts
     mypy    only when the project configures it (``[tool.mypy]``, ``mypy.ini``, ``setup.cfg``)
     pytest  the whole suite; skipped only when the project has no tests at all
     golden  every file matched by ``.claude/oracles.txt`` has the hash recorded in
@@ -26,6 +29,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
@@ -79,6 +83,77 @@ def tool_check(root: Path, name: str, args: list[str], timeout: int) -> Check:
     if code == 0:
         return Check(name, "ok", last_line(output))
     return Check(name, "ko", output if code is None else f"exit {code}: {last_line(output)}", output)
+
+
+def ruff(root: Path, args: list[str], timeout: int, source: str | None = None) -> list[dict]:
+    """Errors found by ruff, as its JSON objects.
+
+    Raises:
+        RuntimeError: If ruff could not do its work.
+    """
+    cmd = [project_python(root), "-m", "ruff", "check", "--output-format", "json", *args]
+    try:
+        proc = subprocess.run(cmd, cwd=root, input=source or "", capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"ruff did not finish in {timeout}s") from exc
+    if "No module named ruff" in proc.stderr:
+        raise RuntimeError(f"ruff is not installed for {cmd[0]}")
+    try:
+        return json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"exit {proc.returncode}: {last_line(proc.stderr)}") from exc
+
+
+def changed_files(root: Path) -> set[str] | None:
+    """Files that differ from the last commit, new ones included; None without a commit to compare with."""
+    names = ""
+    for args in (["diff", "--name-only", "-z", "--relative", "HEAD"], ["ls-files", "-z", "--others", "--exclude-standard"]):
+        proc = subprocess.run(["git", *args], cwd=root, capture_output=True, encoding="utf-8", errors="surrogateescape",
+                              check=False)
+        if proc.returncode:
+            return None
+        names += proc.stdout
+    return {n for n in names.split("\0") if n}
+
+
+def check_ruff(root: Path, timeout: int) -> Check:
+    """Only the errors that the current change adds are blocking."""
+    def key(error: dict) -> tuple[str, str]:
+        return str(error["code"]), error["message"]  # not the line: old errors move
+
+    try:
+        by_file: dict[str, list[dict]] = {}
+        for error in ruff(root, [".", "--extend-exclude", ".claude"], timeout):
+            by_file.setdefault(Path(error["filename"]).resolve().relative_to(root).as_posix(), []).append(error)
+        changed = changed_files(root)
+        new: list[str] = []
+        older = 0
+        for name, errors in sorted(by_file.items()):
+            before: Counter[tuple[str, str]] = Counter()
+            if changed is not None and name not in changed:
+                older += len(errors)
+                continue
+            if changed is not None:
+                # An approved acceptance test gets its final name just before the commit (acceptance.py finish).
+                for old in (name, name.replace("tests/acceptance/test_issue_", "tests/acceptance/issue_")):
+                    proc = subprocess.run(["git", "show", f"HEAD:./{old}"], cwd=root, capture_output=True, encoding="utf-8",
+                                          errors="replace", check=False)
+                    if proc.returncode == 0:
+                        before = Counter(map(key, ruff(root, ["--stdin-filename", name, "-"], timeout, proc.stdout)))
+                        break
+            for error in errors:
+                if before[key(error)] > 0:
+                    before[key(error)] -= 1
+                    older += 1
+                else:
+                    new.append(f"{name}:{error['location']['row']}: {error['code'] or 'syntax'} {error['message']}")
+    except RuntimeError as exc:
+        return Check("ruff", "ko", str(exc))
+    aside = f"; {older} older error(s), not blocking" if older else ""
+    if new:
+        return Check("ruff", "ko", f"{len(new)} new error(s): {'; '.join(new[:5])}{aside}", "\n".join(new[:TAIL_LINES]))
+    return Check("ruff", "ok", f"no new error{aside}")
 
 
 def check_mypy(root: Path, timeout: int) -> Check:
@@ -181,14 +256,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--timeout", type=int, default=600, help="seconds per tool")
+    parser.add_argument("--lint", action="store_true", help="ruff only")
     parser.add_argument("--write-manifest", action="store_true", help="humans only: accept the current oracles")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     root = args.root.resolve()
     if args.write_manifest:
         return write_manifest(root)
-    checks = [tool_check(root, "ruff", ["check", ".", "--extend-exclude", ".claude"], args.timeout), check_mypy(root, args.timeout),
-              check_pytest(root, args.timeout), check_golden(root)]
+    checks = [check_ruff(root, args.timeout)]
+    if not args.lint:
+        checks += [check_mypy(root, args.timeout), check_pytest(root, args.timeout), check_golden(root)]
     failed = [c for c in checks if c.status == "ko"]
     report = {"verdict": "KO" if failed else "OK", "reasons": [f"{c.name}: {c.summary}" for c in failed],
               "skipped": [f"{c.name}: {c.summary}" for c in checks if c.status == "skipped"],

@@ -38,6 +38,7 @@ PARTIAL = ("-k", "-m", "--lf", "--last-failed", "--sw", "--stepwise", "--deselec
 VALUED = frozenset({"-p", "-n", "-c", "-o", "-W", "-r", "--tb", "--maxfail", "--durations", "--rootdir", "--cov",
                     "--cov-report", "--junitxml", "--basetemp", "--color", "--timeout"})
 WHOLE_SUITE = frozenset({".", "./", "tests", "tests/", "./tests", "./tests/"})
+ACCEPTANCE = re.compile(r"^(?:\./)?(tests/acceptance/issue_\d+\.py)$")
 # Not code: changing these after the tests does not make the result stale.
 NOT_CODE = ("_docs/", "tracker/", "logs/", ".claude/")
 
@@ -107,6 +108,12 @@ def covers_everything(args: list[str]) -> bool:
     return True
 
 
+def acceptance_files(args: list[str]) -> list[str]:
+    """Acceptance tests of tasks in progress (see scripts/acceptance.py) that this pytest call runs whole."""
+    found = [m.group(1) for a in args if (m := ACCEPTANCE.match(a))]
+    return found if covers_everything([a for a in args if not ACCEPTANCE.match(a)]) else []
+
+
 def counts(output: str) -> dict[str, int] | None:
     """Last summary's `passed`; failures and errors of every summary. None = no summary seen."""
     found = SUMMARY.findall(ANSI.sub("", output))
@@ -145,7 +152,8 @@ def record(payload: dict[str, Any], command: str) -> dict[str, Any] | None:
     root = run_root(payload)
     return {"command": command[:300], "exit_ok": ok, "seen": result is not None,
             **(result or {"passed": 0, "failed": 0, "errors": 0}),
-            "full": any(covers_everything(args) for args in calls), "root": str(root), "code": fingerprint(root)}
+            "full": any(covers_everything(args) for args in calls),
+            "acceptance": [f for args in calls for f in acceptance_files(args)], "root": str(root), "code": fingerprint(root)}
 
 
 def main() -> int:

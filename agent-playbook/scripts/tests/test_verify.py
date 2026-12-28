@@ -109,3 +109,48 @@ def test_project_without_tests_or_oracles_is_ok_with_skips(tmp_path: Path) -> No
     code, data = report(tmp_path)
     assert code == 0
     assert {s.split(":")[0] for s in data["skipped"]} == {"mypy", "pytest", "golden"}
+
+
+# ── ruff: only what the change adds ──────────────────────────────────────────
+def test_older_lint_errors_do_not_block(project: Path) -> None:
+    (project / "old.py").write_text("import os\n", encoding="utf-8")
+    (project / "touched.py").write_text("import os\nimport sys\n", encoding="utf-8")
+    commit(project)
+    code, data = report(project)
+    assert (code, data["checks"][0]["summary"]) == (0, "no new error; 3 older error(s), not blocking")
+    (project / "touched.py").write_text('"""Moved down."""\n\nimport os\nimport sys\n\nX = 1\n', encoding="utf-8")
+    assert report(project)[0] == 0
+
+
+def test_errors_the_change_adds_block(project: Path) -> None:
+    (project / "touched.py").write_text("import os\n", encoding="utf-8")
+    commit(project)
+    (project / "touched.py").write_text("import os\nimport sys\n", encoding="utf-8")
+    code, data = report(project)
+    reason = data["reasons"][0]
+    assert code == 1 and "1 new error(s): touched.py:2: F401" in reason and "1 older" in reason
+    (project / "touched.py").write_text("def f(:\n", encoding="utf-8")
+    assert report(project)[0] == 1
+
+
+def test_an_approved_test_that_gets_its_final_name_is_not_new(project: Path) -> None:
+    folder = project / "tests" / "acceptance"
+    folder.mkdir()
+    (folder / "issue_7.py").write_text("import os\n\n\ndef test_a() -> None:\n    pass\n", encoding="utf-8")
+    commit(project)
+    (folder / "issue_7.py").rename(folder / "test_issue_7.py")
+    assert report(project)[0] == 0
+
+
+def test_lint_only_and_without_git(project: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
+    (project / "tests" / "test_bad.py").write_text("def test_bad() -> None:\n    assert sum([1]) == 4\n", encoding="utf-8")
+    proc = run(project, "--lint")
+    assert proc.returncode == 0 and [c["name"] for c in json.loads(proc.stdout)["checks"]] == ["ruff"]
+    plain = tmp_path_factory.mktemp("plain")
+    (plain / "a.py").write_text("import os\n", encoding="utf-8")
+    assert run(plain, "--lint").returncode == 1  # nothing to compare with: every error counts
+
+
+def test_a_broken_ruff_configuration_is_ko(project: Path) -> None:
+    (project / "ruff.toml").write_text("nonsense = [\n", encoding="utf-8")
+    assert report(project)[1]["reasons"][0].startswith("ruff: exit 2")

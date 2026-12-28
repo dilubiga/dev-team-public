@@ -23,7 +23,8 @@
 6. **Limites par rôle (issue #8)** : les gardes sont déclarées une seule fois dans `settings.json` et lisent `agent_type`. Ce que chaque rôle peut écrire est dans `.claude/write-scopes.json`. On-call ne modifie toujours pas `.github/workflows/` : il donne le patch à un humain.
 7. **Preuve à chaque relais (issue #9)** : `run_headless.py` refuse (code 5) un `SWE COMPLETE` ou un `QA PASS` sans test vert sur le code final. Le hook `evidence_log.py` note chaque run de pytest, rouge compris (`PostToolUseFailure`). `/execute` bloque alors le ticket.
 8. **Disjoncteur par tâche (issue #10)** : après 3 retours, ou 2 runs ratés d'affilée du même rôle, `run_headless.py` ne lance plus rien pour ce ticket (code 6). Seul un humain le réarme : `breaker.py reset --label issue-N`.
-9. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+9. **Moins de fausses alertes du QA (issue #11)** : un `QA FAIL` demande une preuve, le reste est une observation. `verify.py` ne bloque que sur les erreurs de lint ajoutées par le changement. Le QA écrit `tests/acceptance/issue_N.py` avant le code; le commit vaut approbation humaine. Le PM répond d'abord aux questions du SWE et du QA. mypy et pytest restent jugés sur tout le projet.
+10. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
 - Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.

@@ -38,7 +38,7 @@ The playbook is **project-agnostic**: copy it to any project, fill in one `CLAUD
 |---|---|---|
 | **Product Manager** | `agents/product-manager.md` | Grooms raw tasks into precise specs; accepts or rejects completed work |
 | **Software Engineer** | `agents/software-engineer.md` | Implements code and writes tests from groomed specs |
-| **Tester (QA)** | `agents/tester.md` | Writes acceptance tests from the spec alone (`spec_to_tests.py`), runs the suite, gives the PASS/FAIL verdict. Writes test files only |
+| **Tester (QA)** | `agents/tester.md` | Before the code: writes acceptance tests from the spec alone (`spec_to_tests.py`). After: runs the suite, gives the PASS/FAIL verdict; a FAIL needs proof. Writes test files only |
 | **QA Reviewer** | `agents/qa-reviewer.md` | Read-only review of the diff (bugs, numerics, edge cases, missing tests; no style). Read/Grep/Glob on haiku |
 | **Technical Writer** | `agents/technical-writer.md` | Produces theory and reference documentation in `_docs/theory/` after PM acceptance |
 | **On-Call Engineer** | `agents/oncall-engineer.md` | Fixes CI/CD, infrastructure, and tooling failures; initialises new GitHub repos |
@@ -106,6 +106,14 @@ These are the **mandatory human gates**. The pipeline will explicitly pause and 
 **What you do**: Answer the question(s) appended under `## Agent Questions` in the task file.
 **Why it's yours**: Only you know the intent behind the requirement.
 **How to recognize it**: The PM outputs `GROOMED — BLOCKED: questions in task file.` or the SWE pauses with `SWE BLOCKED: clarification needed.`
+
+The PM answers the SWE's and QA's questions first, from the spec, the docs and the code. You only get the ones that are left.
+
+### Gate 2b — Acceptance Tests (always, before the code)
+**When**: The spec is groomed, and QA has written `tests/acceptance/issue_N.py` from it.
+**What you do**: Read the tests. Say `yes`, give remarks, or say `without` for a task with nothing to test.
+**Why it's yours**: These tests decide what "done" means. The SWE cannot change them.
+**How to recognize it**: `/execute` prints `EXECUTE WAITING: acceptance tests of issue #N`.
 
 ### Gate 3 — PM Acceptance Review (always)
 **When**: After QA passes, the PM does a final review.
@@ -441,10 +449,11 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 | **Code owners** | `.github/CODEOWNERS` (from `templates/CODEOWNERS.template`) | A suggestion: takes effect once the main branch requires code-owner review. |
 | **Team permissions** | `.claude/settings.json` (from `templates/settings.json.template`) | Applies to everyone in the project, human included: routine toolchain allowed; push / `rm` / `gh` / `az` / installs ask first; force-push, hard reset, `--no-verify` and secret files (`.env`, keys, `~/.ssh`, cloud, npm, GitHub and git credentials) denied. |
 | **Sandbox** (macOS, Linux, WSL2) | `sandbox` in the same file | Bash can only write inside the project and can't read those credentials, whatever the program. **Not available on native Windows**, where the layers above are all you have. |
-| **Pre-commit verdict** | `/verify` (`scripts/verify.py`) | One OK/KO from ruff, mypy, pytest and the oracle manifest. `/execute` runs it before offering a commit. Only a human can accept an oracle change (`--write-manifest`). |
+| **Pre-commit verdict** | `/verify` (`scripts/verify.py`) | One OK/KO from ruff, mypy, pytest and the oracle manifest. For ruff, only the errors the change adds count; older ones are reported without blocking. `/execute` runs it before offering a commit. Only a human can accept an oracle change (`--write-manifest`). |
 | **Model sentinel** | `hooks/model_sentinel.py` (PostToolUse, Stop, SubagentStop) | Logs the model of every turn in `.claude/model-log.jsonl` and warns when it is not the expected one. Subagents are compared with their `model:`; the main session with `CLAUDE_EXPECTED_MODEL`, to set in the `env` block of `.claude/settings.local.json`. Use a full model ID to catch a fallback to an older version. Read the log with `scripts/model_report.py`. |
 | **Unattended runs** | `scripts/run_headless.py` | `claude -p` with turn and dollar limits (built in for each role with `--agent <role>`, mandatory otherwise), an explicit permission mode, one line per run in `logs/headless.jsonl`, and an exit code: 1 error, 3 blocked, 4 wrong model, 5 handoff refused, 6 task stopped. |
 | **Evidence at each handoff** | `scripts/handoff_gate.py` + `hooks/evidence_log.py` | `SWE COMPLETE` and `QA PASS` need a green last test run, unchanged code since, and the exact count; `QA PASS` needs the whole suite; `QA FAIL` needs tests that really ran. Files changed out of the role's scope, or a commit, refuse the handoff too. Added `noqa`, `skip`… are reported. Don't edit the checkout during a run: your changes would be taken for the agent's. |
+| **Acceptance tests** | `scripts/acceptance.py` | Written by QA from the spec, before the code; approved when a human has them committed. `issue_N.py` stays out of the suite while the task is in progress, then becomes `test_issue_N.py`. A run that changes them is refused, and `QA PASS` needs them green |
 | **Breaker per task** | `scripts/breaker.py` | After 3 returns (QA FAIL or PM REJECTED), or 2 failed runs in a row of the same role, nothing more is launched for that issue; the others carry on. See the stopped tasks with `python .claude/scripts/breaker.py status`. Once the cause is fixed, a human runs `python .claude/scripts/breaker.py reset --label issue-7`, then unblocks the issue. |
 | **Upgrade** | `scripts/upgrade_project.py` | Brings an existing project to this version: adds missing files, replaces the ones never customised, lists the rest for review. Report only unless `--apply`. Re-running `init-project.sh` alone would leave the new hooks undeclared. |
 | **Environment hook** | `hooks/load_env.py` (SessionStart) | Loads `.claude/env.sh` into every Bash command, so agents call `tracker_*` and `run_pytest` plainly and allow rules can match them. |
@@ -464,7 +473,7 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 | Role | May write (defaults of `.claude/write-scopes.json`) |
 |---|---|
 | product-manager, qa-reviewer, refactoring-reviewer | nothing (the PM writes through `tracker_*`) |
-| software-engineer | everything except test, lint, type and coverage settings |
+| software-engineer | everything except test, lint, type and coverage settings, and `tests/acceptance/` |
 | tester | test files |
 | technical-writer | `_docs/`, except the process documents |
 | oncall-engineer | configuration, CI, dependencies, `.gitignore`; never `src/`, tests, hooks or settings |

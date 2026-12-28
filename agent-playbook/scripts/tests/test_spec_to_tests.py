@@ -93,3 +93,11 @@ def test_gaps_exit_3_and_write_nothing(tmp_path: Path, monkeypatch: pytest.Monke
     spec.write_text(THREAD)
     assert s2t.main(["--issue", "7", "--spec", str(spec), "--out", str(tmp_path / "out")]) == 3
     assert not (tmp_path / "out").exists()
+
+
+def test_acceptance_file_is_not_collected_yet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(s2t, "ask_claude", lambda *_: s2t.Outcome("def test_a() -> None:\n    assert True\n", None, 0.0, ""))
+    (tmp_path / "spec.md").write_text("## Groomed Specification\nx\n", encoding="utf-8")
+    assert s2t.main(["--issue", "7", "--spec", "spec.md", "--acceptance"]) == 0
+    assert [p.name for p in (tmp_path / "tests" / "acceptance").iterdir()] == ["issue_7.py"]

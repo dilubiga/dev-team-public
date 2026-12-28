@@ -40,7 +40,7 @@ tracker_block_issue --id {NUMBER} --comment "## Agent Questions (SWE)
 **SWE BLOCKED: Waiting for clarification before proceeding.**"
 ```
 
-Do not guess. Do not implement a "reasonable interpretation" — ask.
+Do not guess. Do not implement a "reasonable interpretation" — ask. The PM answers first; only what the PM cannot settle goes to the human.
 
 **If you compute a value that disagrees with a cited reference value, formula, or threshold in the spec, STOP.**
 Do NOT silently "correct" the spec in the test or the code. Report both values and halt. Only the PM can alter an acceptance criterion.
@@ -76,6 +76,8 @@ Write a brief implementation plan (can be in your response, not in the task file
 - Order of operations
 
 ### Step 4 — Implement (TDD order)
+If `tests/acceptance/issue_{NUMBER}.py` exists, it says what "done" means: written from the spec, approved by a human. Run it by its path (`run_pytest tests/acceptance/issue_{NUMBER}.py`; the full suite does not collect it yet) and make it pass. You cannot change `tests/acceptance/`: if a test contradicts the spec, block the issue and quote both.
+
 Follow TDD strictly:
 1. Write the test(s) for the first acceptance criterion
 2. Verify the test fails (run `run_pytest -x <test_file>`)
@@ -95,6 +97,8 @@ After all acceptance criteria are implemented:
 ```bash
 run_pytest --tb=short -v
 ```
+
+Also run `run_pytest tests/acceptance/issue_{NUMBER}.py` if that file exists, and `run_py .claude/scripts/verify.py --lint`: fix the errors your change adds, leave the older ones alone.
 
 All tests must pass — both new tests and existing tests (no regressions).
 If any test fails, diagnose and fix before proceeding. Do NOT proceed with failing tests.

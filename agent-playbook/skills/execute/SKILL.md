@@ -42,7 +42,9 @@ Before starting, verify:
 
 5. **Never prefix commands with `source .claude/env.sh &&`.** The hook loads it into every Bash command, for you and for the agents you spawn. **Do not skip step 4**: a green preflight is the single source of truth that tests can actually be executed this session.
 
-6. **Scan the backlog:**
+6. **Check the starting point.** If `git status --porcelain` is empty, run `run_py .claude/scripts/verify.py`. On `KO`, stop before launching anyone: print `EXECUTE BLOCKED: the project is already red`, with the reasons. QA would blame the next task for them. If there are changes in progress, skip this step.
+
+7. **Scan the backlog:**
    ```bash
    for state in needs-grooming ready-for-dev in-progress rework-needed \
                 ready-for-qa ready-for-acceptance ready-for-docs; do
@@ -107,10 +109,22 @@ Process issues sequentially within a batch (not in parallel).
 | 0 | Finished | Read the marker in the output |
 | 1 | Error, or a limit was reached | Do not advance the issue. Show the reasons to the human; do not raise the limits yourself. You may relaunch the role once; a second failure in a row stops the task |
 | 2 | Bad command | Fix the command. Nothing was run |
-| 3 | Blocked, or a tool call was refused | Skip the issue and report the reasons, even if the output also has a success marker |
+| 3 | Blocked, or a tool call was refused | If the SWE or QA asked a question, ask the PM first (below). Otherwise skip the issue and report the reasons, even if the output also has a success marker |
 | 4 | Another model answered | Stop and tell the human |
 | 5 | Handoff refused: no evidence behind the result, or files changed out of the role's scope | Stop this issue (below), whatever the output or the tracker says |
 | 6 | The task is stopped: sent back 3 times, or 2 failed runs in a row of the same role. Nothing was run | Stop this issue (below) and go to the next one |
+
+**A question from the SWE or QA** (exit 3, the only reason is `the answer says …`, and the issue has a new `## Agent Questions` comment). Ask the PM before the human, **once** per launch of the role:
+
+```bash
+run_py .claude/scripts/run_headless.py --agent product-manager --label issue-{NUMBER} \
+  "Answer the blocked agent on issue #{NUMBER}"
+```
+
+- `ANSWERED:` → `tracker_unblock_issue --id {NUMBER}`, then `tracker_transition --id {NUMBER} --to-state <the state it had when you launched the role>`, and launch the same role again. If it asks again, skip the issue and show both exchanges to the human.
+- Anything else → skip the issue and show the human the questions that are left.
+
+Not for a broken toolchain, a missing file or a refused tool call: the PM cannot fix those.
 
 **Exit 6.** Block the issue with the reasons, so it leaves the queue, and carry on with the others. Never reset the breaker yourself: only the human does, once the cause is known.
 
@@ -126,7 +140,7 @@ tracker_block_issue --id {NUMBER} --comment "## Handoff refused
 <the reasons printed by run_headless.py, verbatim>"
 ```
 
-Lines starting with `to check:` are not refusals: checks the agent disabled (`noqa`, `type: ignore`, `skip`, `xfail`…). Paste them in the prompt of the next role, and show them to the human before the commit.
+Lines starting with `to check:` are not refusals: checks the agent disabled (`noqa`, `type: ignore`, `skip`, `xfail`…). For `reference not found`, tell the next role that this finding cannot be checked. Paste the others in its prompt too, and show them to the human before the commit.
 
 #### 2a — Handle rework issues first (`rework-needed`)
 
@@ -166,10 +180,40 @@ run_py .claude/scripts/run_headless.py --agent product-manager --label issue-{NU
 ```
 
 After the PM runs:
-- If PM output contains `GROOMED:` → the issue now has `ready-for-dev`. Proceed to SWE.
+- If PM output contains `GROOMED:` → the issue now has `ready-for-dev`. Proceed to the acceptance tests (step 2c).
 - If PM output contains `BLOCKED:` → skip this issue. Log: `Issue #{NUMBER} blocked — human input needed.`
 
 #### 2c — SWE Implementation (if issue has `ready-for-dev`)
+
+**First, the acceptance tests.** QA writes them from the spec, before any code, and the human approves them:
+
+```bash
+run_py .claude/scripts/acceptance.py check --issue {NUMBER}
+```
+
+- **Exit 0** (approved): launch the SWE.
+- **Exit 3** (not written): launch QA, then check again.
+  ```bash
+  run_py .claude/scripts/run_headless.py --agent tester --label issue-{NUMBER} \
+    "Job 0: write the acceptance tests of issue #{NUMBER}"
+  ```
+- **Exit 4** (waiting for a human): show the whole file next to the acceptance criteria, and ask:
+  ```
+  EXECUTE WAITING: acceptance tests of issue #{NUMBER}, shown above.
+  Do they say what you want? 'yes' to approve, 'without' to go on without them, or your remarks.
+  ```
+  - `yes` → commit that file and nothing else. The commit is the approval, and the SWE's worktree needs it:
+    ```bash
+    git add tests/acceptance/issue_{NUMBER}.py
+    git commit -m "[ISSUE-{NUMBER}] approve acceptance tests" -- tests/acceptance/issue_{NUMBER}.py
+    ```
+  - `without` (a task with nothing to test, such as documentation) → `tracker_comment_issue --id {NUMBER} --body "Acceptance tests: the human went without."`, delete the file, launch the SWE.
+  - Remarks → launch QA again: `"Job 0: revise the acceptance tests of issue #{NUMBER}. Remarks from the human: <verbatim>"`, then ask again.
+  - No answer → leave the issue as it is and take the next one.
+
+Never approve for the human, and never edit these tests yourself.
+
+**Then the SWE:**
 
 ```bash
 run_py .claude/scripts/run_headless.py --agent software-engineer --label issue-{NUMBER} \
@@ -261,13 +305,14 @@ After the tech-writer runs:
 
 #### 2g — Commit (after DOCS DONE)
 
-**First, the deterministic check:**
+**First, add the acceptance tests to the suite, then run the deterministic check:**
 
 ```bash
+run_py .claude/scripts/acceptance.py finish --issue {NUMBER}   # issue_N.py becomes test_issue_N.py
 run_py .claude/scripts/verify.py
 ```
 
-If the verdict is `KO`, do not offer the commit. A `ruff`, `mypy` or `pytest` reason goes back to rework (step 2a) with the reasons quoted. A `golden` reason stops the pipeline: print `EXECUTE BLOCKED: oracle changed`, list the files, and leave the decision to the human. Repeat any `skipped` entry above the diff.
+If the verdict is `KO`, do not offer the commit. A `ruff`, `mypy` or `pytest` reason goes back to rework (step 2a) with the reasons quoted. A `golden` reason stops the pipeline: print `EXECUTE BLOCKED: oracle changed`, list the files, and leave the decision to the human. Older lint errors do not block: `verify.py` only counts the errors this change adds. Repeat any `skipped` entry above the diff.
 
 **Before committing, display the diff for human review:**
 ```bash
@@ -286,6 +331,7 @@ Wait for human confirmation. If confirmed:
 ```bash
 git add <files listed in SWE implementation report comment>
 git add _docs/<doc file listed in Documentation Report comment>
+git add -A tests/acceptance   # the renamed acceptance tests, if any
 git commit -m "[ISSUE-{NUMBER}] brief description"
 ```
 

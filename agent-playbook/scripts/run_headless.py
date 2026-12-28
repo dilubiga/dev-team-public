@@ -198,7 +198,7 @@ def open_gate(cfg: RunConfig, cwd: Path) -> Any:
         return None
     from handoff_gate import Gate  # needs the project's hooks: imported only when a role runs
 
-    return Gate.start(role_of(cfg.agent), cwd)
+    return Gate.start(role_of(cfg.agent), cwd, cfg.label)
 
 
 def open_breaker(cfg: RunConfig, cwd: Path) -> Any:

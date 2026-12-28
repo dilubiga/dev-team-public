@@ -44,7 +44,7 @@ DEFAULT_SCOPES: dict[str, dict[str, list[str]]] = {
             "**/pyproject.toml", "**/setup.cfg", "**/tox.ini", "**/pytest.ini", "**/.pytest.ini", "**/ruff.toml",
             "**/.ruff.toml", "**/mypy.ini", "**/.mypy.ini", "**/.flake8", "**/.pylintrc", "**/.coveragerc",
             "**/pyrightconfig.json", ".pre-commit-config.yaml", "**/.eslintrc*", "**/eslint.config.*",
-            "**/jest.config.*", "**/vitest.config.*",
+            "**/jest.config.*", "**/vitest.config.*", "tests/acceptance/**",
         ],
     },
     "oncall-engineer": {

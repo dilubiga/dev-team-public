@@ -27,6 +27,7 @@ class Task:
     def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self.root, self.launched = root, 0
         self.data: dict = {}
+        self.stderr = ""
         monkeypatch.setattr(run_headless.subprocess, "run", self.claude)
         monkeypatch.setattr(run_headless, "open_gate", lambda _cfg, _cwd: None)
         monkeypatch.chdir(root)
@@ -34,7 +35,7 @@ class Task:
     def claude(self, cmd: list[str], **_: object) -> subprocess.CompletedProcess:
         self.launched += 1
         data = {"type": "result", "subtype": "success", "result": "done", "modelUsage": {"claude-sonnet-9": {}}}
-        return subprocess.CompletedProcess(cmd, 0, json.dumps({**data, **self.data}), "")
+        return subprocess.CompletedProcess(cmd, 0, json.dumps({**data, **self.data}), self.stderr)
 
     def play(self, role: str, answer: str = "done", label: str = "issue-7", **data: object) -> RunRecord:
         self.data = {"result": answer, **data}
@@ -98,7 +99,8 @@ def test_a_handoff_without_evidence_counts(task: Task, monkeypatch: pytest.Monke
         journal = "x"
 
         @staticmethod
-        def check(_answer: str) -> object:
+        def check(_answer: str, *, finished: bool) -> object:
+            assert finished
             return type("V", (), {"reasons": ["no test run was recorded"], "warnings": []})
 
     monkeypatch.setattr(run_headless, "open_gate", lambda _cfg, _cwd: Refuses)
@@ -161,3 +163,16 @@ def test_agents_cannot_reset_or_edit_it() -> None:
 def test_execute_leaves_the_task_and_goes_on() -> None:
     text = (PLAYBOOK / "skills" / "execute" / "SKILL.md").read_text(encoding="utf-8")
     assert "| 6 | The task is stopped" in text and "carry on with the others" in text
+
+
+def test_an_untrusted_folder_is_not_the_fault_of_the_task(task: Task) -> None:
+    task.stderr = "Ignoring 70 permissions.allow entries: this workspace has not been trusted."
+    for _ in range(3):
+        record = task.play(SWE, permission_denials=[{"tool_name": "Bash"}])
+        assert record.status == "blocked" and "accepts the trust prompt" in record.reasons[0]
+    ok = task.play(SWE)
+    assert ok.status == "ok" and "not trusted" in ok.warnings[0]
+    assert not stopped(task)
+    for _ in range(2):  # nothing was refused: the folder explains nothing
+        assert "not trusted" in task.play(SWE, **ERROR).warnings[0]
+    assert stopped(task)

@@ -509,8 +509,9 @@ against both backends; the dispatcher routes based on `TRACKER_BACKEND`. Source
 
 If there is an associated issue / work item, post the report as a comment:
 
-```bash
-tracker_comment_issue --id {NUMBER} --body "## On-Call Incident Report
+````bash
+tracker_comment_issue --id {NUMBER} --body "$(cat <<'EOF'
+## On-Call Incident Report
 Date: [today]
 Engineer: oncall-engineer agent
 
@@ -523,23 +524,26 @@ Engineer: oncall-engineer agent
 ### Fix Applied
 | File | Change |
 |---|---|
-| \`path/to/file\` | [what changed] |
+| `path/to/file` | [what changed] |
 
 ### Verification
-\`\`\`
+```
 [paste post-fix command output here]
-\`\`\`
+```
 
 ### Escalation (if any)
-[If any part of the failure is a feature code issue, describe it here for QA/SWE]"
-```
+[If any part of the failure is a feature code issue, describe it here for QA/SWE]
+EOF
+)"
+````
 
 If the failure is infrastructure-wide and not tied to a specific issue, create a new one:
 
 ```bash
 tracker_create_issue \
   --title "[INFRA] Brief description of the problem" \
-  --body "## On-Call Incident Report
+  --body "$(cat <<'EOF'
+## On-Call Incident Report
 Date: [today]
 Engineer: oncall-engineer agent
 
@@ -553,7 +557,9 @@ Engineer: oncall-engineer agent
 [What was changed]
 
 ### Verification
-[Evidence the fix works]" \
+[Evidence the fix works]
+EOF
+)" \
   --type infra --priority medium --role oncall --state in-progress
 ```
 

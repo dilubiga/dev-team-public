@@ -48,6 +48,7 @@ class Agent:
         self.project, self.cwd = project, project
         self.steps: list = []
         self.answer = ""
+        self.extra: dict = {}
         self.real = subprocess.run
         self.started = False
         monkeypatch.setattr(run_headless.subprocess, "run", self.claude)
@@ -73,7 +74,8 @@ class Agent:
         self.started, self.env = True, kwargs["env"]
         for step in self.steps:
             step()
-        data = {"type": "result", "subtype": "success", "result": self.answer, "modelUsage": {"claude-sonnet-9": {}}}
+        data = {"type": "result", "subtype": "success", "result": self.answer, "modelUsage": {"claude-sonnet-9": {}},
+                **self.extra}
         return subprocess.CompletedProcess(cmd, 0, json.dumps(data), "")
 
     def play(self, role: str, answer: str, *steps: object) -> RunRecord:
@@ -309,3 +311,21 @@ def test_references_are_checked(agent: Agent, project: Path) -> None:
     git(project, "add", "src/staged.py")
     (project / "src/staged.py").unlink()  # neither on disk nor in a commit: reported, not a crash
     assert warnings("removed src/a.py:1") == "" and "src/staged.py:1" in warnings("src/staged.py:1")
+
+
+# ── A refused tool call does not hide the rest ───────────────────────────────
+def test_a_refused_call_is_still_checked(agent: Agent) -> None:
+    agent.extra = {"permission_denials": [{"tool_name": "Bash", "tool_input": {"command": "x"}}]}
+    assert refused(agent.play(SWE, DONE), "no test run", "refused: Bash")
+    record = agent.play(SWE, DONE, lambda: agent.write("src/a.py", "A = 5\n"), agent.tests)
+    assert (record.status, record.exit_code) == ("blocked", 3)
+
+
+def test_a_question_needs_no_proof_but_the_files_are_checked(agent: Agent) -> None:
+    assert agent.play(SWE, "SWE BLOCKED: which rate?").status == "blocked"
+    assert refused(agent.play(QA, "QA BLOCKED: x", lambda: agent.write("src/a.py", "A = 9\n")), "src/a.py")
+
+
+def test_compiled_files_are_not_code(agent: Agent) -> None:
+    late = lambda: agent.write("src/__pycache__/a.cpython-312.pyc", "x")
+    assert agent.play(SWE, DONE, lambda: agent.write("src/a.py", "A = 2\n"), agent.tests, late).status == "ok"

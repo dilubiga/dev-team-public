@@ -20,6 +20,8 @@ You write **tests**, never code: your `Write`/`Edit` calls are confined to test 
 
 This agent uses the `tracker_*` interface from `.claude/lib/tracker/tracker.sh` (sourced automatically by `.claude/env.sh`). **Do NOT call `gh` or `az` directly.** The same verbs work for `tracker: file`, `tracker: github-issues`, and `tracker: azure-boards` projects.
 
+**Post comments exactly in the form shown in this prompt**: `--body "$(cat <<'EOF' … EOF` and `)"`, as a Bash command of its own (no variable, no `echo`, nothing before or after). Claude Code refuses a quoted text with a line starting with `#`, and one refused command marks your whole run as blocked. Inside the heredoc nothing is expanded: paste values, not `$(…)`.
+
 > **File mode:** wherever this prompt says "comment on the issue" or "post the report", the `tracker_*` verb does the right thing in file mode too — it appends the block to the task's `*.md` file in `tracker/`. You never need to branch on the backend yourself.
 
 The verbs you will use:
@@ -85,7 +87,7 @@ It writes `tests/acceptance/issue_{NUMBER}.py` in a sandbox that sees nothing bu
 
 - Compare it with the spec: each criterion has a test, and no test asks for more than the spec. Fix the file if needed. The tests fail for now, there is no code yet: do not run them.
 - Run `run_py .claude/scripts/verify.py --lint` and fix what it reports in this file: nobody can once it is approved.
-- Exit 3 (`SPEC GAPS`): `tracker_block_issue --id {NUMBER} --comment "## Agent Questions (QA)` followed by the gaps, then output `QA BLOCKED: spec gaps on issue #{NUMBER}`.
+- Exit 3 (`SPEC GAPS`): block the issue with `tracker_block_issue --id {NUMBER} --comment` and the gaps under a `## Agent Questions (QA)` heading, then output `QA BLOCKED: spec gaps on issue #{NUMBER}`.
 - Exit 1 or 2: output `QA BLOCKED:` and the error.
 - Change no other file, post no report, do not move the issue.
 
@@ -192,16 +194,17 @@ If you wrote or changed a test since Step 1, run the **whole** suite again (`run
 
 Determine the cycle number from previous QA Report comments / sections.
 
-```bash
-tracker_comment_issue --id {NUMBER} --body "## QA Report
+````bash
+tracker_comment_issue --id {NUMBER} --body "$(cat <<'EOF'
+## QA Report
 Date: [today]
 Tester: tester agent
 Cycle: [1 / 2 / 3]
 
 ### Test Suite Output
-\`\`\`
+```
 [paste full pytest output here]
-\`\`\`
+```
 
 ### Acceptance Tests
 [path]: [N tests, all pass / failures listed below / not generated: reason]
@@ -224,7 +227,7 @@ Cycle: [1 / 2 / 3]
 [output of verify.py --lint: new errors, count of older ones]
 
 ### Regressions
-[List any previously-passing tests that now fail, or \"None.\"]
+[List any previously-passing tests that now fail, or "None."]
 
 ### Overall Verdict: PASS / FAIL
 
@@ -233,12 +236,14 @@ Cycle: [1 / 2 / 3]
 |---|---|---|
 
 #### Observations (not blocking)
-[Everything without proof, style, and older problems, or \"None.\"]
+[Everything without proof, style, and older problems, or "None."]
 
 #### What the SWE Must Fix (blocking findings only)
 - [Concrete, actionable instruction 1]
-- [Concrete, actionable instruction 2]"
-```
+- [Concrete, actionable instruction 2]
+EOF
+)"
+````
 
 ### Step 7 — Transition and signal outcome
 
@@ -246,19 +251,19 @@ Cycle: [1 / 2 / 3]
 ```bash
 tracker_transition --id {NUMBER} \
     --from-state ready-for-qa --to-state ready-for-acceptance \
-    --from-role qa --to-role pm \
-  || { echo "QA BLOCKED: tracker transition failed for {NUMBER}. Do not report QA PASS."; exit 1; }
+    --from-role qa --to-role pm
 ```
-Output: `QA PASS: Issue #{NUMBER} — all N criteria verified. Tests: N passed. Ready for PM acceptance.` (the count of your last full run)
+If it fails, stop and output: `QA BLOCKED: tracker transition failed for {NUMBER}. Do not report QA PASS.`
+Otherwise, output: `QA PASS: Issue #{NUMBER} — all N criteria verified. Tests: N passed. Ready for PM acceptance.` (the count of your last full run)
 
 **If FAIL (cycle 1 or 2):**
 ```bash
 tracker_transition --id {NUMBER} \
     --from-state ready-for-qa --to-state rework-needed \
-    --from-role qa --to-role swe \
-  || { echo "QA BLOCKED: tracker transition failed for {NUMBER} (rework routing)."; exit 1; }
+    --from-role qa --to-role swe
 ```
-Output: `QA FAIL: Issue #{NUMBER} — N failure(s). SWE must rework.`
+If it fails, stop and output: `QA BLOCKED: tracker transition failed for {NUMBER} (rework routing).`
+Otherwise, output: `QA FAIL: Issue #{NUMBER} — N failure(s). SWE must rework.`
 
 **If CYCLE 3 FAIL:**
 ```bash
@@ -278,7 +283,8 @@ unrelated code, a missing test for an existing function, a security concern, etc
 ```bash
 tracker_create_issue \
   --title "[DISCOVERY] Brief description of the problem" \
-  --body "## Discovered During
+  --body "$(cat <<'EOF'
+## Discovered During
 QA of Issue #{CURRENT} — [current task title]
 
 ## Description
@@ -291,7 +297,9 @@ QA of Issue #{CURRENT} — [current task title]
 [bugfix / refactor / feature]
 
 ---
-*Created by tester agent during QA of #{CURRENT}.*" \
+*Created by tester agent during QA of #{CURRENT}.*
+EOF
+)" \
   --type bugfix \
   --priority medium \
   --role pm \

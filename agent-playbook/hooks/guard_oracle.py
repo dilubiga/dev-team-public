@@ -17,6 +17,7 @@ manifest check in /verify catches those after the fact.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -84,8 +85,27 @@ def _is_in_place_flag(prog: str, arg: str) -> bool:
     """True for sed ``-i``/``--in-place`` and perl clusters such as ``-pi`` or ``-i.bak``."""
     if arg.startswith(("--in-place", "-i")):
         return True
+    if prog == "sed":  # bundled: -Ei, -ni.bak
+        return re.match(r"-[nErsuz]+i", arg) is not None
     # perl bundles switches: -pi, -0pi, -lpi.bak ... (the -e script is a separate word)
     return prog == "perl" and arg.startswith("-") and not arg.startswith("--") and "i" in arg[1:].split(".")[0]
+
+
+def without_script(prog: str, args: list[str]) -> list[str]:
+    """Files named on a `sed` or `perl` command line: its arguments minus the options and the script."""
+    takes_script = r"-[nErsuz]*[ef]|--expression|--file" if prog == "sed" else r"-[A-Za-z0-9]*[eE]"
+    files: list[str] = []
+    given = skip = False
+    for arg in args:
+        if skip:
+            skip = False
+        elif re.fullmatch(takes_script, arg):
+            given = skip = True
+        elif prog == "sed" and re.match(r"--expression=|--file=|-[nErsuz]*[ef].", arg):
+            given = True
+        elif arg and not arg.startswith("-"):
+            files.append(arg)
+    return files if given or prog == "perl" else files[1:]
 
 
 def write_targets(words: list[str]) -> list[str]:
@@ -94,7 +114,10 @@ def write_targets(words: list[str]) -> list[str]:
     args, targets = split_redirects(words[1:])
     plain = [a for a in args if not a.startswith("-")]
 
-    if (prog in ("sed", "perl") and any(_is_in_place_flag(prog, a) for a in args)) or prog in ALL_ARGS_WRITE:
+    if prog in ("sed", "perl"):
+        if any(_is_in_place_flag(prog, a) for a in args):
+            targets += without_script(prog, args)
+    elif prog in ALL_ARGS_WRITE:
         targets += plain
     elif prog in DEST_WRITE and plain:
         targets.append(plain[-1])

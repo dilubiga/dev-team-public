@@ -200,7 +200,8 @@ gh issue create \
 gh issue view {NUMBER} --comments
 
 # Post groomed spec as a comment
-gh issue comment {NUMBER} --body "## Groomed Specification
+gh issue comment {NUMBER} --body "$(cat <<'EOF'
+## Groomed Specification
 ### Summary
 ...
 ### User Story
@@ -213,7 +214,9 @@ As a [user], I want [feature] so that [benefit].
 ### Dependencies
 - ...
 ### Out of Scope
-- ..."
+- ...
+EOF
+)"
 
 # Transition labels
 gh issue edit {NUMBER} \
@@ -235,10 +238,13 @@ gh issue comment <MATCH_NUMBER> --body "Raised again during grooming of #{PARENT
 # If no match, create a dormant backlog issue
 gh issue create \
   --title "<concise verb + object>" \
-  --body "Spun out of #{PARENT} during grooming.
+  --body "$(cat <<'EOF'
+Spun out of #{PARENT} during grooming.
 
 **Original out-of-scope bullet:** [bullet verbatim]
-**Context:** [why it came up]" \
+**Context:** [why it came up]
+EOF
+)" \
   --label "backlog,role-human"
 ```
 
@@ -265,7 +271,8 @@ gh issue edit {NUMBER} \
   --add-label "in-progress"
 
 # Post implementation report as a comment
-gh issue comment {NUMBER} --body "## Implementation Report
+gh issue comment {NUMBER} --body "$(cat <<'EOF'
+## Implementation Report
 ### Files Changed
 - ...
 ### Approach
@@ -275,7 +282,9 @@ gh issue comment {NUMBER} --body "## Implementation Report
 ### Test Results
 All X tests passing.
 ### Decisions Made
-- ..."
+- ...
+EOF
+)"
 
 # Transition to QA
 gh issue edit {NUMBER} \
@@ -285,19 +294,22 @@ gh issue edit {NUMBER} \
 
 ### QA Verification
 
-```bash
+````bash
 # Post test report as a comment
-gh issue comment {NUMBER} --body "## QA Report
+gh issue comment {NUMBER} --body "$(cat <<'EOF'
+## QA Report
 ### Test Suite Results
-\`\`\`
+```
 pytest output here
-\`\`\`
+```
 ### Acceptance Criteria Verification
 - [x] Criterion 1 — PASS (evidence: ...)
 - [ ] Criterion 2 — FAIL (reason: ...)
 ### Domain-Specific Checks
 ...
-### Overall Verdict: PASS / FAIL"
+### Overall Verdict: PASS / FAIL
+EOF
+)"
 
 # If PASS:
 gh issue edit {NUMBER} \
@@ -308,7 +320,7 @@ gh issue edit {NUMBER} \
 gh issue edit {NUMBER} \
   --remove-label "ready-for-qa,role-qa" \
   --add-label "rework-needed,role-swe"
-```
+````
 
 ### PM Acceptance (Job 2)
 
@@ -317,17 +329,23 @@ gh issue edit {NUMBER} \
 gh issue view {NUMBER} --comments
 
 # If ACCEPT:
-gh issue comment {NUMBER} --body "## PM Acceptance: APPROVED
+gh issue comment {NUMBER} --body "$(cat <<'EOF'
+## PM Acceptance: APPROVED
 Task meets all acceptance criteria from a user perspective.
-Approved for commit."
+Approved for commit.
+EOF
+)"
 gh issue close {NUMBER} --comment "Accepted and committed."
 
 # If REJECT:
-gh issue comment {NUMBER} --body "## PM Acceptance: REJECTED
+gh issue comment {NUMBER} --body "$(cat <<'EOF'
+## PM Acceptance: REJECTED
 ### Reasons
 - ...
 ### Required Changes
-- ..."
+- ...
+EOF
+)"
 gh issue edit {NUMBER} \
   --remove-label "ready-for-acceptance,role-pm" \
   --add-label "rework-needed,role-swe"

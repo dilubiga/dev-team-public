@@ -161,8 +161,11 @@ TechWriter doc reference). They are posted via the work-item Comments REST API
 a comment subcommand.
 
 ```bash
-tracker_comment_issue --id N --body "## Implementation Report
-…"
+tracker_comment_issue --id N --body "$(cat <<'EOF'
+## Implementation Report
+…
+EOF
+)"
 ```
 
 The body format mirrors GitHub mode — there is no ADO-specific markdown.

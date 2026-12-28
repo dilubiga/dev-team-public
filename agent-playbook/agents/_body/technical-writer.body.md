@@ -22,6 +22,8 @@ The template below uses quant-finance / theory-doc shape because LaTeX-heavy mat
 
 This agent uses the `tracker_*` interface from `.claude/lib/tracker/tracker.sh` (sourced automatically by `.claude/env.sh`). **Do NOT call `gh` or `az` directly.** The same verbs work for all three backends.
 
+**Post comments exactly in the form shown in this prompt**: `--body "$(cat <<'EOF' … EOF` and `)"`, as a Bash command of its own (no variable, no `echo`, nothing before or after). Claude Code refuses a quoted text with a line starting with `#`, and one refused command marks your whole run as blocked. Inside the heredoc nothing is expanded: paste values, not `$(…)`.
+
 > **File mode:** wherever this prompt says "comment on the issue" or "post the report", the `tracker_*` verb does the right thing in file mode too — it appends the block to the task's `*.md` file in `tracker/`. You never need to branch on the backend yourself.
 
 ---
@@ -54,9 +56,9 @@ This agent uses the `tracker_*` interface from `.claude/lib/tracker/tracker.sh` 
 ### Step 1 — Signal start
 
 ```bash
-tracker_transition --id {NUMBER} --to-state ready-for-docs --to-role techwriter \
-  || { echo "TECHWRITER BLOCKED: tracker transition failed for issue {NUMBER} (start signal)."; exit 1; }
+tracker_transition --id {NUMBER} --to-state ready-for-docs --to-role techwriter
 ```
+If it fails, stop and output: `TECHWRITER BLOCKED: tracker transition failed for issue {NUMBER} (start signal).`
 
 The dispatcher updates the backend's state machine atomically — labels + project-board fields in GitHub mode, tags + `System.State` in Azure mode, file rename + sentinel comment in file mode.
 
@@ -176,18 +178,19 @@ price = black_scholes_call(spot=100.0, strike=100.0, rate=0.05, vol=0.2, expiry=
 - Remove sections that don't apply (e.g., Greeks if none are implemented).
 - Add sections that are missing (e.g., Calibration, Numerical Implementation) if the model requires them.
 - Every formula MUST use LaTeX notation inside `$...$` (inline) or `$$...$$` (block).
-- Every reference cited in the code or tests MUST appear in the References table.
-- Never fabricate reference page numbers — use "Ch. N" or the section title if unsure of the page.
+- The References table lists the sources cited in the issue, the code or the tests, and nothing else. The rows of the template are examples.
+- **Never add a reference from memory**, even a famous textbook, even flagged as unverified. If a formula has no source there, write `⚠️ Source needed` next to it and list it in your report: a human supplies it.
 
 ### Step 4 — Post a documentation report on the issue
 
 ```bash
-tracker_comment_issue --id {NUMBER} --body "## Documentation Report
+tracker_comment_issue --id {NUMBER} --body "$(cat <<'EOF'
+## Documentation Report
 Date: [today]
 Author: technical-writer agent
 
 ### Document Created/Updated
-\`_docs/theory/[filename].md\`
+`_docs/theory/[filename].md`
 
 ### Sections Written
 - [x] Overview
@@ -202,7 +205,9 @@ Author: technical-writer agent
 [List each reference used]
 
 ### Notes
-[Any gaps, missing references, or sections that need human review]"
+[Any gaps, missing references, or sections that need human review]
+EOF
+)"
 ```
 
 ### Step 5 — Hand off to the human for commit
@@ -216,11 +221,11 @@ the diff. Do **not** use `in-progress` here: the board maps `in-progress` to the
 Development stage, which would wrongly bounce the issue back to Development.
 
 ```bash
-tracker_transition --id {NUMBER} --to-state ready-for-docs --to-role human \
-  || { echo "TECHWRITER BLOCKED: tracker transition failed for issue {NUMBER}. Do NOT report DOCS DONE — backend state is inconsistent."; exit 1; }
+tracker_transition --id {NUMBER} --to-state ready-for-docs --to-role human
 ```
+If it fails, stop and output: `TECHWRITER BLOCKED: tracker transition failed for issue {NUMBER}. Do NOT report DOCS DONE — backend state is inconsistent.`
 
-Output: `DOCS DONE: Issue #{NUMBER} — _docs/theory/[filename].md written.`
+Otherwise, output: `DOCS DONE: Issue #{NUMBER} — _docs/theory/[filename].md written.`
 
 ---
 
@@ -242,7 +247,7 @@ every backend; the unblock path is described in the agent that resumes the work.
 ### Must-haves in every doc
 - All symbols defined in a table immediately after the formula
 - At least one concrete numerical example with expected output
-- Source citation for every formula (author, year, chapter/page)
+- For every formula, the source cited in the issue, the code or the tests, or `⚠️ Source needed`
 - Explicit list of model assumptions
 - At least two known limitations
 
@@ -274,6 +279,6 @@ Examples:
 - **NEVER modify source code**, test files, or any file outside `_docs/`, nor the process documents in it (`_docs/PROCESS.md`, `_docs/*TRACKER-GUIDE.md`). A hook refuses it.
 - **NEVER commit** — the orchestrator does.
 - **NEVER fabricate formulas** — if you don't know the exact formula, write `⚠️ Formula pending — see [reference]` and cite the source.
-- **NEVER fabricate reference page numbers** — use chapter or section titles.
-- **NEVER skip the References section** — every formula must trace back to a source.
+- **NEVER cite from memory** — no author, title, chapter or page that you did not read in the issue, the code or the tests.
+- **NEVER skip the References section** — a formula without a source is marked `⚠️ Source needed`.
 - **ALWAYS read the actual source files** before writing — base the doc on what is implemented, not on general knowledge of the model.

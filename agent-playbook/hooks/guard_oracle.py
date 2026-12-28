@@ -52,6 +52,7 @@ AGENT_CONFIG_GLOBS = (
     ".claude/scripts/**",
     ".claude/oracles.txt",
     ".claude/write-scopes.json",
+    ".claude/evidence/**",
     ".github/CODEOWNERS",
     ".mcp.json",
     "CLAUDE.md",

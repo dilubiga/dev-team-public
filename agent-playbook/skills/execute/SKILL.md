@@ -109,6 +109,16 @@ Process issues sequentially within a batch (not in parallel).
 | 2 | Bad command | Fix the command. Nothing was run |
 | 3 | Blocked, or a tool call was refused | Skip the issue and report the reasons, even if the output also has a success marker |
 | 4 | Another model answered | Stop and tell the human |
+| 5 | Handoff refused: no evidence behind the result, or files changed out of the role's scope | Stop this issue (below), whatever the output or the tracker says |
+
+**Exit 5.** The agent may already have moved the issue forward, so block it, or the next `/execute` would carry on from there. Then report the reasons and go to the next issue. Do not relaunch the role, do not collect its worktree, do not fix the files yourself:
+
+```bash
+tracker_block_issue --id {NUMBER} --comment "## Handoff refused
+<the reasons printed by run_headless.py, verbatim>"
+```
+
+Lines starting with `to check:` are not refusals: checks the agent disabled (`noqa`, `type: ignore`, `skip`, `xfail`…). Paste them in the prompt of the next role, and show them to the human before the commit.
 
 #### 2a — Handle rework issues first (`rework-needed`)
 

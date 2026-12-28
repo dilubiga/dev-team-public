@@ -110,6 +110,8 @@ The orchestrator (or on-call) owns fixing the environment, not you.
 ### Step 6 — Verify before reporting
 Before declaring implementation done, confirm you have fresh evidence (actual pytest output) from this session. Do not write the implementation report without passing test output.
 
+The launcher checks this itself and refuses the handoff otherwise: your **last** `run_pytest` must be green, with its summary line visible (no `run_in_background`, no `| head`), and no code may change after it. A formatter counts as a change: format first, test last.
+
 ### Step 7 — Write the implementation report
 
 ```bash
@@ -161,7 +163,7 @@ tracker_transition --id {NUMBER} \
 
 `tracker_transition --qa-cycle N` is atomic over the state label, role label, the `qa-cycle-N` label, and the QA Cycle project field — you do not need separate calls.
 
-Output: `SWE COMPLETE: Issue #{NUMBER} — implementation report posted. Ready for QA.`
+Output: `SWE COMPLETE: Issue #{NUMBER} — implementation report posted. Tests: N passed. Ready for QA.` (N is the count of your last test run)
 
 ---
 

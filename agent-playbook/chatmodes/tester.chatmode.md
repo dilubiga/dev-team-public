@@ -138,6 +138,10 @@ Read the changed files and verify they follow `.claude/rules/`:
 
 If any standard is violated, that is a FAIL.
 
+### Step 5b — Last full run
+
+If you wrote or changed a test since Step 1, run the **whole** suite again (`run_pytest --tb=long -v`, no path, no `-k`), with its summary line visible and not in the background. The launcher checks it and refuses a verdict without it: for a PASS, the whole suite is green on the final code; for a FAIL, tests really ran.
+
 ### Step 6 — Write the QA report
 
 Determine the cycle number from previous QA Report comments / sections.
@@ -196,7 +200,7 @@ tracker_transition --id {NUMBER} \
     --from-role qa --to-role pm \
   || { echo "QA BLOCKED: tracker transition failed for {NUMBER}. Do not report QA PASS."; exit 1; }
 ```
-Output: `QA PASS: Issue #{NUMBER} — all N criteria verified. Ready for PM acceptance.`
+Output: `QA PASS: Issue #{NUMBER} — all N criteria verified. Tests: N passed. Ready for PM acceptance.` (the count of your last full run)
 
 **If FAIL (cycle 1 or 2):**
 ```bash

@@ -51,6 +51,7 @@ from typing import Any
 
 LOG = logging.getLogger("run_headless")
 PERMISSION_MODES = ("default", "acceptEdits", "plan", "dontAsk", "auto")
+UNTRUSTED = "has not been trusted"  # Claude Code's own warning, on stderr
 BLOCKED = re.compile(r"^\W*(?:[A-Z]+ )+BLOCKED\b", re.MULTILINE)
 EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4, "unproven": 5, "stopped": 6}
 
@@ -216,6 +217,7 @@ def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tupl
     env = {**os.environ, "CLAUDE_EXPECTED_MODEL": cfg.model}
     data: dict[str, Any] | None = None
     warnings: list[str] = []
+    stderr = ""
     breaker = open_breaker(cfg, cwd)
     stopped = breaker.why_open() if breaker else ""
     if stopped:
@@ -232,20 +234,30 @@ def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tupl
     try:
         proc = subprocess.run(cfg.command(), cwd=cwd, env=env, input=prompt, capture_output=True,
                               encoding="utf-8", errors="replace", timeout=cfg.timeout_s, check=False)
-        data = parse_output(proc.stdout)
+        data, stderr = parse_output(proc.stdout), proc.stderr or ""
         status, reasons = classify(data, proc.returncode, proc.stderr or proc.stdout, cfg)
     except subprocess.TimeoutExpired:
         status, reasons = "error", [f"timeout after {cfg.timeout_s}s; cost unknown"]
     except OSError as exc:
         return finish(prompt, cfg, started, {}, "error", [f"cannot start claude: {exc}"], [], log)
-    if gate and status == "ok":
+    if gate and status in ("ok", "blocked"):  # a refused tool call does not hide what the agent did besides
         try:
-            verdict = gate.check(str((data or {}).get("result") or ""))
-            reasons, warnings = verdict.reasons, verdict.warnings
+            asked = any(r.startswith("the answer says") for r in reasons)
+            verdict = gate.check(str((data or {}).get("result") or ""), finished=not asked)
+            refusal, warnings = verdict.reasons, verdict.warnings
         except Exception as exc:  # noqa: BLE001 - a check that crashes proves nothing
-            reasons = [f"the evidence check failed: {type(exc).__name__}: {exc}"]
-        status = "unproven" if reasons else "ok"
-    if breaker:
+            refusal = [f"the evidence check failed: {type(exc).__name__}: {exc}"]
+        if refusal:
+            status, reasons = "unproven", [*refusal, *reasons]
+    untrusted = False
+    if UNTRUSTED in stderr:
+        note = ("this folder is not trusted, so Claude Code ignored the project's allow rules: a human runs `claude` here "
+                "once and accepts the trust prompt")
+        if not any(r.startswith("refused:") for r in reasons):
+            warnings = [*warnings, note]
+        else:
+            untrusted, reasons = True, [note, *reasons]
+    if breaker and not untrusted:  # not the task's fault
         breaker.record_run(role_of(cfg.agent), status, reasons, str((data or {}).get("result") or ""))
         stopped = breaker.why_open()
         if stopped:

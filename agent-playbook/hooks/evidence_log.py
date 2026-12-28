@@ -67,7 +67,7 @@ def snapshot(root: Path) -> dict[str, str]:
     """Files under `root` that differ from the last commit (new ones included, ignored ones not) → content."""
     tracked = git(root, "diff", "--name-only", "-z", "--relative", "HEAD") if head(root) else git(root, "ls-files", "-z")
     new = git(root, "ls-files", "-z", "--others", "--exclude-standard")
-    names = {n for n in (tracked + new).split("\0") if n and not n.endswith("/")}
+    names = {n for n in (tracked + new).split("\0") if n and not n.endswith(("/", ".pyc"))}
     return {n: digest(root / n) for n in sorted(names)}
 
 

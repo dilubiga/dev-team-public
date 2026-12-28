@@ -125,6 +125,8 @@ def test_writes_out_of_scope(tmp_path: Path, role: str, rel: str) -> None:
     (SWE, "sed -i s/a/b/ pyproject.toml"), (SWE, "cp /tmp/x ruff.toml"), (SWE, "cd pkg && rm pytest.ini"),
     (SWE, "git mv pyproject.toml old.toml"), (SWE, "git checkout main -- pyproject.toml"),
     (QA, "sed -i s/a/b/ src/a.py"), (QA, "rm -rf src"), (QA, "echo x | tee src/a.py"), (QA, "make &> src/log"),
+    (QA, "sed -i -e s/a/b/ src/a.py"), (QA, "sed -Ei s/a/b/ src/a.py"), (QA, "sed -i.bak 's/a/b/;s/c/d/' tests/a.py src/a.py"),
+    (QA, "sed --expression=s/a/b/ -i src/a.py"), (QA, "perl -pi -e s/a/b/ src/a.py"), (QA, "perl -pie s/a/b/ src/a.py"),
     (ONCALL, "rm -r tests"), (ONCALL, "git restore src/a.py"), (PM, "echo x >> notes.md")])
 def test_shell_writes_out_of_scope(tmp_path: Path, role: str, command: str) -> None:
     assert bash(tmp_path, command, role) == "deny"
@@ -135,6 +137,8 @@ def test_shell_writes_out_of_scope(tmp_path: Path, role: str, command: str) -> N
     (QA, "run_pytest -q > /tmp/out.txt 2>&1"), (QA, "cp a.py tests"), (QA, "rm -rf .pytest_cache build"),
     (QA, 'T=$(mktemp); echo x > "$T"'), (QA, "tracker_comment_issue --id 7 --body '> quoted\n> text'"),
     (PM, "git log --oneline 2>/dev/null | head"), (ONCALL, "git restore --staged src/a.py"),
+    (QA, "sed -i 's/x[0];/y/;s/src/lib/' tests/acceptance/issue_1.py"), (QA, "sed -E -i -e 's/(a)/b/' tests/a.py"),
+    (QA, "sed -n '1,5p' src/a.py"), (QA, "perl -i -pe 's/a/b/;' tests/a.py"),
     (ONCALL, "rm ''"), (TW, "cat src/a.py")])
 def test_normal_shell_work_goes_through(tmp_path: Path, role: str, command: str) -> None:
     assert bash(tmp_path, command, role) == "allow"
@@ -195,3 +199,18 @@ def test_broken_file_blocks_the_role_only(tmp_path: Path, scopes: Path, text: st
     scopes.write_text(text, encoding="utf-8")
     assert write(tmp_path, "tests/test_a.py", QA) == "deny" and bash(tmp_path, "ls", QA) == "deny"
     assert write(tmp_path, "src/a.py", None) == "allow" and bash(tmp_path, "ls") == "allow"
+
+
+HEREDOC = re.compile(r"<<'(\w+)'\n.*?^ *\1$", re.DOTALL | re.MULTILINE)
+QUOTED_HEADING = re.compile(r""""[^"]*\n\s*#|--(body|comment) ["']#""")
+
+
+@pytest.mark.parametrize("path", [*(PLAYBOOK / "agents").glob("*.md"), PLAYBOOK / "skills" / "execute" / "SKILL.md"],
+                         ids=lambda p: p.stem)
+def test_no_prompt_shows_a_form_that_claude_code_refuses(path: Path) -> None:
+    """"A line starting with # inside quotes", "A quote after an opening brace": one refusal marks the run as blocked."""
+    for line_or_block in re.findall(r"^ *(```+)bash\n(.*?)^ *\1", path.read_text(encoding="utf-8"),
+                                    re.DOTALL | re.MULTILINE):
+        for command in re.findall(r"--(?:body|comment) .*", HEREDOC.sub("", line_or_block[1]), re.DOTALL):
+            assert not QUOTED_HEADING.match(command), command
+    assert not re.search(r"""--(body|comment) ["']#|\|\| *\{""", path.read_text(encoding="utf-8"))

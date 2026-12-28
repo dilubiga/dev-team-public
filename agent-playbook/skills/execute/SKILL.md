@@ -129,16 +129,24 @@ Not for a broken toolchain, a missing file or a refused tool call: the PM cannot
 **Exit 6.** Block the issue with the reasons, so it leaves the queue, and carry on with the others. Never reset the breaker yourself: only the human does, once the cause is known.
 
 ```bash
-tracker_block_issue --id {NUMBER} --comment "## Task stopped
-<the reasons printed by run_headless.py, verbatim>"
+tracker_block_issue --id {NUMBER} --comment "$(cat <<'EOF'
+## Task stopped
+<the reasons printed by run_headless.py, verbatim>
+EOF
+)"
 ```
 
 **Exit 5.** The agent may already have moved the issue forward, so block it, or the next `/execute` would carry on from there. Then report the reasons and go to the next issue. Do not relaunch the role, do not collect its worktree, do not fix the files yourself:
 
 ```bash
-tracker_block_issue --id {NUMBER} --comment "## Handoff refused
-<the reasons printed by run_headless.py, verbatim>"
+tracker_block_issue --id {NUMBER} --comment "$(cat <<'EOF'
+## Handoff refused
+<the reasons printed by run_headless.py, verbatim>
+EOF
+)"
 ```
+
+**`this folder is not trusted`** (any exit code): stop the pipeline. The human runs `claude` in this folder once and accepts the trust prompt. No role can work without the project's allow rules.
 
 Lines starting with `to check:` are not refusals: checks the agent disabled (`noqa`, `type: ignore`, `skip`, `xfail`…). For `reference not found`, tell the next role that this finding cannot be checked. Paste the others in its prompt too, and show them to the human before the commit.
 
@@ -227,7 +235,7 @@ After SWE runs:
 
 #### SWE worktree handoff (after every SWE run, 2a and 2c)
 
-The software-engineer declares `isolation: worktree`. Claude Code documents that setting for subagents started by the Agent tool, not for `--agent`, so a run launched from here may work directly in this checkout. Its report says which. Read the `Worktree:` line of its latest Implementation Report and bring the changes back (they stay uncommitted, as before):
+The software-engineer declares `isolation: worktree`. That setting is for subagents started by the Agent tool. Launched from here (`--agent`), the role works directly in this checkout: seen with Claude Code 2.1.358. Do not launch two roles that write at the same time, and do not edit files while one runs. Its report says where it worked. Read the `Worktree:` line of its latest Implementation Report and bring the changes back (they stay uncommitted, as before):
 
 ```bash
 run_py .claude/scripts/worktree_handoff.py collect --issue {NUMBER} --worktree "<Worktree: path>"

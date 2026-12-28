@@ -482,7 +482,7 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 
 The guard sees through `sudo`, `env X=1`, pipes, `&&`/`;`, `$(…)`, backticks and `bash -c '…'`, and ignores heredoc bodies and quoted strings (so a QA report *mentioning* `gh` is fine). It is a seatbelt, not a sandbox: it stops accidents, not a determined adversary. Change the policy in `hooks/guard_bash.py`; tests are in `hooks/tests/` (`make test-hooks`).
 
-> **Trust first.** Claude Code runs project hooks and applies project allow rules only after you accept the folder's trust prompt. Deny and ask rules apply regardless.
+> **Trust first**, also for `claude -p`: `run_headless.py` tells you when a run failed because the folder is not trusted. Claude Code runs project hooks and applies project allow rules only after you accept the folder's trust prompt. Deny and ask rules apply regardless.
 >
 > **Copilot:** chat modes don't carry these hooks yet; the guard is Claude Code–only for now.
 

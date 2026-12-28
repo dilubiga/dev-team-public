@@ -188,3 +188,20 @@ teardown() { teardown_tracker_sandbox; }
     [ "$status" -eq 0 ]
     [ -f "${TRACKER_FILE_ROOT}/001-n.todo.md" ]
 }
+
+@test "the states sharing .in-progress.md are told apart" {
+    for t in One Two Old; do tracker_create_issue --title "$t" --body b --type feature --priority medium --role swe --state in-progress; done
+    tracker_transition --id 1 --to-state ready-for-qa
+    tracker_transition --id 1 --to-state rework-needed
+    tracker_transition --id 2 --to-state ready-for-qa
+    tracker_comment_issue --id 2 --body "## QA Report"
+    run tracker_view_issue --id 2
+    [[ "$output" == *"STATE: ready-for-qa"* && "$output" == *"ROLE:  qa"* ]]
+    [ "$(grep -c 'tracker:state=' "${TRACKER_FILE_ROOT}/001-one.in-progress.md")" -eq 1 ]
+    # 3 has no marker, as in a project from before: listed as it used to be.
+    [ "$(tracker_list_issues --state ready-for-qa --count)" -eq 2 ]
+    [ "$(tracker_list_issues --state rework-needed --count)" -eq 2 ]
+    tracker_close_issue --id 2
+    run grep -c 'tracker:state=' "${TRACKER_FILE_ROOT}/done/002-two.md"
+    [ "$output" = "0" ]
+}

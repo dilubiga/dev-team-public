@@ -98,12 +98,14 @@ class Gate:
                    head(root) if is_repo else "", int(time.time()),
                    label.removeprefix("issue-") if re.fullmatch(r"issue-\d+", label) else "")
 
-    def check(self, answer: str) -> Verdict:
-        """The verdict on a run that ended normally."""
+    def check(self, answer: str, *, finished: bool = True) -> Verdict:
+        """The verdict on a run. ``finished=False``: the agent stopped to ask, only its files are checked."""
         verdict = Verdict()
         records = self.records()
         ready = self.role == "tester" and self.results(answer) == ["ready"]
-        if ready:
+        if not finished:
+            pass
+        elif ready:
             if not (self.root / ACCEPTANCE / f"issue_{self.issue}.py").is_file():
                 verdict.reasons.append(f"{ACCEPTANCE}issue_{self.issue or 'N'}.py does not exist")
         elif self.role in PROOF_ROLES:

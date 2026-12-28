@@ -24,16 +24,20 @@
 7. **Preuve à chaque relais (issue #9)** : `run_headless.py` refuse (code 5) un `SWE COMPLETE` ou un `QA PASS` sans test vert sur le code final. Le hook `evidence_log.py` note chaque run de pytest, rouge compris (`PostToolUseFailure`). `/execute` bloque alors le ticket.
 8. **Disjoncteur par tâche (issue #10)** : après 3 retours, ou 2 runs ratés d'affilée du même rôle, `run_headless.py` ne lance plus rien pour ce ticket (code 6). Seul un humain le réarme : `breaker.py reset --label issue-N`.
 9. **Moins de fausses alertes du QA (issue #11)** : un `QA FAIL` demande une preuve, le reste est une observation. `verify.py` ne bloque que sur les erreurs de lint ajoutées par le changement. Le QA écrit `tests/acceptance/issue_N.py` avant le code; le commit vaut approbation humaine. Le PM répond d'abord aux questions du SWE et du QA. mypy et pytest restent jugés sur tout le projet.
-10. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+10. **Essai avec de vrais agents (issue #12, Linux)** : gardes, preuves et disjoncteur fonctionnent. Appris en route :
+    - Claude Code refuse un texte entre guillemets dont une ligne commence par `#`, et `|| { echo "…"; exit 1; }`. Les consignes postent les rapports par heredoc et disent quoi répondre si une commande échoue.
+    - Lancé par `--agent`, le SWE travaille dans le checkout principal, pas dans un worktree.
+    - Dans un dossier non approuvé, les règles « allow » du projet sont ignorées. Le lanceur le dit.
+    - En suivi par fichiers, `ready-for-qa` se lisait `in-progress`. L'état est maintenant noté dans une dernière ligne `<!-- tracker:state=… -->`.
+11. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
 - Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.
-- Les gardes par rôle dans un vrai run d'agent (tests unitaires seulement).
-- `/execute` sur un ticket complet, sous sandbox ou avec le vrai `software-engineer`.
-- L'isolation en worktree du SWE quand il est lancé par `run_headless.py --agent` : la doc ne la garantit que pour l'outil Agent. `worktree_handoff.py` gère les deux cas.
+- `/execute` comme orchestrateur, sur un ticket complet. Les rôles, eux, ont été essayés un par un (2026-12-28, Linux, Sonnet et Haiku, suivi par fichiers).
+- Les gardes par rôle sous Windows avec de vrais agents.
 - Les plafonds par rôle (`ROLE_LIMITS`) : les tours viennent d'une version voisine du framework, les dollars sont une estimation.
 - Les refus de permission dans un run sans humain : un seul refus donne le code 3 et arrête le ticket.
-- Le contrôle des preuves avec de vrais agents, et ce que reçoit le hook pour un test lancé en arrière-plan (la doc ne le dit pas; le relais est alors refusé).
+- Ce que reçoit le hook pour un test lancé en arrière-plan (la doc ne le dit pas; le relais est alors refusé).
 - Une vraie bascule automatique de modèle.
 - Le tracker GitHub contre un vrai tableau : tests avec un faux `gh` seulement. Essai prévu par le propriétaire : lister, afficher, créer, déplacer puis fermer un ticket de test.
 - Le banc de modèles sature (27/27) : il compare les coûts, pas la qualité.

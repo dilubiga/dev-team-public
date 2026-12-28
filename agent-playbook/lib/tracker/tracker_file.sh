@@ -18,7 +18,7 @@
 #   needs-grooming         → .todo.md
 #   ready-for-dev          → .groomed.md
 #   in-progress            → .in-progress.md
-#   ready-for-qa           → .in-progress.md   (no rename; sentinel comment marks readiness)
+#   ready-for-qa           → .in-progress.md   (no rename; the last line `<!-- tracker:state=… -->` tells)
 #   ready-for-acceptance   → .in-progress.md   (idem)
 #   rework-needed          → .in-progress.md   (idem)
 #   ready-for-docs         → .in-progress.md   (idem)
@@ -97,10 +97,35 @@ _tracker_file_path_state() {
         */rejected/*) echo "rejected" ;;
         *.todo.md)  echo "needs-grooming" ;;
         *.groomed.md) echo "ready-for-dev" ;;
-        *.in-progress.md) echo "in-progress" ;;
+        *.in-progress.md)
+            local marked; marked="$(_tracker_file_marked_state "$path")"
+            echo "${marked:-in-progress}" ;;
         *.backlog.md) echo "backlog" ;;
         *)          echo "unknown" ;;
     esac
+}
+
+_tracker_file_marked_state() {
+    # The state recorded in an .in-progress.md file; empty for a file written
+    # before the marker existed, or whose marker names no such state.
+    local state
+    state="$(sed -nE 's/^<!-- tracker:state=([a-z-]+) -->[[:space:]]*$/\1/p' "$1" 2>/dev/null | tail -n 1)"
+    [[ "$(_tracker_file_state_to_suffix "$state")" == "in-progress" ]] && printf '%s\n' "$state"
+    return 0
+}
+
+_tracker_file_mark_state() {
+    # Record which of the states sharing .in-progress.md the task is in.
+    local path="$1" state="$2" suffix="$3" tmp
+    if [[ "$suffix" != "in-progress" ]] && ! grep -q '^<!-- tracker:state=' "$path"; then
+        return 0
+    fi
+    tmp="$(mktemp)" || return 1
+    { grep -v '^<!-- tracker:state=' "$path" || true; } > "$tmp"
+    if [[ "$suffix" == "in-progress" ]]; then
+        printf '<!-- tracker:state=%s -->\n' "$state" >> "$tmp"
+    fi
+    mv -- "$tmp" "$path"
 }
 
 _tracker_file_next_id() {
@@ -165,6 +190,10 @@ tracker_file_list_issues() {
         title="$(grep -m1 -E '^# ' "$p" 2>/dev/null | sed -E 's/^# (Task: )?//')"
         [[ -z "$title" ]] && title="${base}"
         state="$(_tracker_file_path_state "$p")"
+        # A file without a marker may be in any of the states that share its suffix.
+        if [[ -n "$state_filter" && "$state" != "$state_filter" && -n "$(_tracker_file_marked_state "$p")" ]]; then
+            continue
+        fi
         priority="$(grep -m1 -iE '^(priority|## priority)' "$p" 2>/dev/null \
                     | sed -E 's/.*: *//;s/^## priority *//I' | tr '[:upper:]' '[:lower:]' \
                     | grep -oE 'high|medium|low' || echo "medium")"
@@ -368,6 +397,10 @@ tracker_file_transition() {
             return 1
         }
     fi
+    _tracker_file_mark_state "$new_path" "${F[to-state]}" "$to_suffix" || {
+        tracker_log_error "tracker_file_transition" "cannot record the state in $new_path"
+        return 1
+    }
 
     if [[ -n "${F[qa-cycle]:-}" ]]; then
         tracker_file_set_qa_cycle --id "$id" --cycle "${F[qa-cycle]}" || return $?

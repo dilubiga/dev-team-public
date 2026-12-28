@@ -6,7 +6,8 @@ task, before spending a cent, after:
 
     3 returns               QA FAIL or PM REJECTED, since the last PM ACCEPTED
     2 failed runs in a row  of the same role: error, limit reached, refused tool
-                            call, wrong model, handoff without evidence
+                            call, wrong model, handoff without evidence (but not a
+                            folder that nobody trusted: that is not the task's fault)
 
 An agent that stops to ask a question ("... BLOCKED") did not fail. A run that
 never started does not count either.

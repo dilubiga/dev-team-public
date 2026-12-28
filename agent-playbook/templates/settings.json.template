@@ -10,7 +10,8 @@
     "failIfUnavailable": false,
     "excludedCommands": [
       "tracker_*",
-      "run_py .claude/scripts/spec_to_tests.py *"
+      "run_py .claude/scripts/spec_to_tests.py *",
+      "run_py .claude/scripts/run_headless.py *"
     ],
     "credentials": {
       "envVars": [

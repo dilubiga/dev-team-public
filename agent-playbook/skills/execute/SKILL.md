@@ -100,14 +100,27 @@ Stop.
 
 Process issues sequentially within a batch (not in parallel).
 
+**Launching a role.** Always by name, through `run_headless.py`: it applies the role's turn and dollar limits, waits for the end, and prints the agent's final message. A run can last longer than the Bash tool's 10-minute maximum: start it with `run_in_background: true` and wait for it to finish before the next step. Read the exit code before the markers below:
+
+| Exit | Meaning | What to do |
+|---|---|---|
+| 0 | Finished | Read the marker in the output |
+| 1 | Error, or a limit was reached | Do not advance the issue. Show the reasons to the human; do not raise the limits yourself |
+| 2 | Bad command | Fix the command. Nothing was run |
+| 3 | Blocked, or a tool call was refused | Skip the issue and report the reasons, even if the output also has a success marker |
+| 4 | Another model answered | Stop and tell the human |
+
 #### 2a — Handle rework issues first (`rework-needed`)
 
 Route back to SWE:
 
 ```bash
-PATCH="$(run_py .claude/scripts/worktree_handoff.py path --issue {NUMBER})"
-claude --agent .claude/agents/software-engineer.md \
-  "Fix rework on issue #{NUMBER}. Read the latest QA Report or PM Rejection comment for specific failures. Handoff patch: ${PATCH:-none}"
+run_py .claude/scripts/worktree_handoff.py path --issue {NUMBER}   # prints the patch path, or nothing
+```
+
+```bash
+run_py .claude/scripts/run_headless.py --agent software-engineer --label issue-{NUMBER} \
+  "Fix rework on issue #{NUMBER}. Read the latest QA Report or PM Rejection comment for specific failures. Handoff patch: <the path printed above, or none>"
 ```
 
 The rework SWE starts from HEAD in a fresh worktree; the handoff patch carries its previous attempt. After SWE completes, run the **SWE worktree handoff** below; the issue should have transitioned to `ready-for-qa`. Proceed to QA (step 2d).
@@ -130,7 +143,7 @@ Skip this issue and continue to the next.
 Otherwise spawn the PM agent:
 
 ```bash
-claude --agent .claude/agents/product-manager.md \
+run_py .claude/scripts/run_headless.py --agent product-manager --label issue-{NUMBER} \
   "Groom issue #{NUMBER}"
 ```
 
@@ -141,7 +154,7 @@ After the PM runs:
 #### 2c — SWE Implementation (if issue has `ready-for-dev`)
 
 ```bash
-claude --agent .claude/agents/software-engineer.md \
+run_py .claude/scripts/run_headless.py --agent software-engineer --label issue-{NUMBER} \
   "Implement issue #{NUMBER}"
 ```
 
@@ -152,13 +165,13 @@ After SWE runs:
 
 #### SWE worktree handoff (after every SWE run, 2a and 2c)
 
-The software-engineer runs with `isolation: worktree`: its changes are in a temporary worktree, not in this checkout. Read the `Worktree:` line of its latest Implementation Report and bring the changes back (they stay uncommitted, as before):
+The software-engineer declares `isolation: worktree`. Claude Code documents that setting for subagents started by the Agent tool, not for `--agent`, so a run launched from here may work directly in this checkout. Its report says which. Read the `Worktree:` line of its latest Implementation Report and bring the changes back (they stay uncommitted, as before):
 
 ```bash
 run_py .claude/scripts/worktree_handoff.py collect --issue {NUMBER} --worktree "<Worktree: path>"
 ```
 
-- It prints a JSON summary (files, patch path) and removes the worktree. If the path is this checkout (isolation did not apply, e.g. the agent was launched with `claude --agent`), it does nothing.
+- It prints a JSON summary (files, patch path) and removes the worktree. If the path is this checkout (isolation did not apply), it does nothing.
 - Exit 3 (`baseRef`): the worktree did not start from this checkout's HEAD. `worktree.baseRef` must be `"head"` in `.claude/settings.json`. Stop and tell the human; do not copy files by hand.
 - Any other non-zero exit: stop and show the error to the human.
 
@@ -168,15 +181,23 @@ First the read-only review (haiku, cheap). The reviewer cannot run commands, so 
 
 ```bash
 run_py .claude/scripts/worktree_handoff.py review --issue {NUMBER}
-claude --agent .claude/agents/qa-reviewer.md \
+```
+
+```bash
+run_py .claude/scripts/run_headless.py --agent qa-reviewer --label issue-{NUMBER} \
   "Review issue #{NUMBER}. Diff: .claude/review/issue-{NUMBER}.diff. Changed files and spec: <paste the Groomed Specification and the Files Changed table>"
+```
+
+Once it has finished:
+
+```bash
 tracker_comment_issue --id {NUMBER} --body "<the reviewer's final message, verbatim>"
 ```
 
 (`review` writes the diff, new files included; nothing is staged.) Then the tester, who writes tests from the spec alone, settles each review finding with a test, and gives the verdict:
 
 ```bash
-claude --agent .claude/agents/tester.md \
+run_py .claude/scripts/run_headless.py --agent tester --label issue-{NUMBER} \
   "Test issue #{NUMBER}"
 ```
 
@@ -195,7 +216,7 @@ After QA runs:
 #### 2e — PM Acceptance Review (if issue has `ready-for-acceptance`)
 
 ```bash
-claude --agent .claude/agents/product-manager.md \
+run_py .claude/scripts/run_headless.py --agent product-manager --label issue-{NUMBER} \
   "Acceptance review for issue #{NUMBER}"
 ```
 
@@ -212,7 +233,7 @@ After PM runs:
 #### 2f — Technical Writer Documentation (if issue has `ready-for-docs`)
 
 ```bash
-claude --agent .claude/agents/technical-writer.md \
+run_py .claude/scripts/run_headless.py --agent technical-writer --label issue-{NUMBER} \
   "Write documentation for issue #{NUMBER}"
 ```
 

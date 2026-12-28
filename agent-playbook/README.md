@@ -134,7 +134,7 @@ These are the **mandatory human gates**. The pipeline will explicitly pause and 
 **When**: Before the On-Call engineer creates the GitHub repo.
 **What you do**: Confirm repository visibility (public/private), default branch name, whether a `develop` branch is needed, and whether branch protection rules should be applied.
 **Why it's yours**: These are permanent decisions about your repository — wrong visibility on a public repo cannot be undone quietly.
-**How to trigger it**: `claude --agent .claude/agents/oncall-engineer.md "Initialise the GitHub repo for /path/to/project"`
+**How to trigger it**: `claude --agent oncall-engineer "Initialise the GitHub repo for /path/to/project"`
 
 ---
 
@@ -257,7 +257,7 @@ The exact `gh project field-list` commands that produce each ID are documented i
 
 ```bash
 cd /path/to/your-project
-claude --agent .claude/agents/oncall-engineer.md "Initialise the repo for $(pwd)"
+claude --agent oncall-engineer "Initialise the repo for $(pwd)"
 ```
 
 The agent verifies `gh auth status`, asks for repo visibility / branch structure / protection rules, runs `git init`, creates `.gitignore`, makes the initial commit, runs `gh repo create` + optional Project board create/link, and runs `init-github-tracker.sh` to seed labels.
@@ -315,7 +315,7 @@ In `.claude/project.env`, paste the `AZ_*` exports printed by `azdo-setup.sh` in
 
 ```bash
 cd /path/to/your-project
-claude --agent .claude/agents/oncall-engineer.md "Initialise the repo for $(pwd)"
+claude --agent oncall-engineer "Initialise the repo for $(pwd)"
 ```
 
 The agent verifies `az` auth + the extension, asks about branch structure (no public/private question — ADO repos inherit project visibility), runs `git init`, creates `.gitignore`, makes the initial commit, adds the existing Azure Repos repository as `origin`, pushes, and runs `init-azure-tracker.sh` to verify the end-to-end connection.
@@ -345,7 +345,7 @@ Same `tracker_*` verb as GitHub mode — the dispatcher routes to the Azure back
 The refactoring reviewer is invoked manually, not by `/execute`. It works the same in all three modes.
 
 ```bash
-claude --agent .claude/agents/refactoring-reviewer.md "Review the src/pricing/ module"
+claude --agent refactoring-reviewer "Review the src/pricing/ module"
 ```
 
 The reviewer produces a report under `tracker/refactor-review-<date>.md` and (if asked) creates one backlog item per finding via `tracker_create_issue` — so the resulting tasks land in whichever backend the project uses.
@@ -437,7 +437,7 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 | **Sandbox** (macOS, Linux, WSL2) | `sandbox` in the same file | Bash can only write inside the project and can't read those credentials, whatever the program. **Not available on native Windows**, where the layers above are all you have. |
 | **Pre-commit verdict** | `/verify` (`scripts/verify.py`) | One OK/KO from ruff, mypy, pytest and the oracle manifest. `/execute` runs it before offering a commit. Only a human can accept an oracle change (`--write-manifest`). |
 | **Model sentinel** | `hooks/model_sentinel.py` (PostToolUse, Stop, SubagentStop) | Logs the model of every turn in `.claude/model-log.jsonl` and warns when it is not the expected one. Subagents are compared with their `model:`; the main session with `CLAUDE_EXPECTED_MODEL`, to set in the `env` block of `.claude/settings.local.json`. Use a full model ID to catch a fallback to an older version. Read the log with `scripts/model_report.py`. |
-| **Unattended runs** | `scripts/run_headless.py` | `claude -p` with mandatory turn and dollar limits, an explicit permission mode, one line per run in `logs/headless.jsonl`, and an exit code: 1 error, 3 blocked, 4 wrong model. |
+| **Unattended runs** | `scripts/run_headless.py` | `claude -p` with turn and dollar limits (built in for each role with `--agent <role>`, mandatory otherwise), an explicit permission mode, one line per run in `logs/headless.jsonl`, and an exit code: 1 error, 3 blocked, 4 wrong model. |
 | **Upgrade** | `scripts/upgrade_project.py` | Brings an existing project to this version: adds missing files, replaces the ones never customised, lists the rest for review. Report only unless `--apply`. Re-running `init-project.sh` alone would leave the new hooks undeclared. |
 | **Environment hook** | `hooks/load_env.py` (SessionStart) | Loads `.claude/env.sh` into every Bash command, so agents call `tracker_*` and `run_pytest` plainly and allow rules can match them. |
 

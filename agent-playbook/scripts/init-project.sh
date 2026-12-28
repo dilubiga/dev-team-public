@@ -599,7 +599,7 @@ else
 fi
 echo ""
 echo "  For a code review of existing code:"
-echo "       claude --agent .claude/agents/refactoring-reviewer.md \\"
+echo "       claude --agent refactoring-reviewer \\"
 echo "         \"Review module src/your_module/\""
 echo ""
 echo -e "${GREEN}Done. Your agent team is ready.${NC}"

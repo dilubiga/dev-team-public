@@ -247,3 +247,65 @@ def test_execute_stops_the_issue() -> None:
     text = (PLAYBOOK / "skills" / "execute" / "SKILL.md").read_text(encoding="utf-8")
     assert "| 5 | Handoff refused" in text and "## Handoff refused" in text
     assert os.path.exists(PLAYBOOK / "scripts" / "handoff_gate.py")
+
+
+# ── Acceptance tests and references ──────────────────────────────────────────
+OWN = "tests/acceptance/issue_7.py"
+READY = "ACCEPTANCE TESTS READY: Issue #7 — 1 test for 1 criterion."
+
+
+def play7(agent: Agent, role: str, answer: str, *steps: object) -> RunRecord:
+    agent.answer, agent.steps = answer, list(steps)
+    return run("go", RunConfig("sonnet", 5, 1.0, "default", role, "issue-7"), agent.project)[0]
+
+
+@pytest.fixture
+def approved(agent: Agent, project: Path) -> Agent:
+    agent.write(OWN, "def test_x(): pass\n")
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "approve")
+    return agent
+
+
+def test_writing_acceptance_tests_needs_no_test_run(agent: Agent) -> None:
+    assert play7(agent, QA, READY, lambda: agent.write(OWN, "def test_x(): pass\n")).status == "ok"
+    assert refused(play7(agent, QA, READY, lambda: agent.write("tests/test_z.py", "")), "only acceptance tests")
+
+
+def test_ready_without_the_file(agent: Agent) -> None:
+    assert refused(play7(agent, QA, READY), "issue_7.py does not exist")
+
+
+def test_qa_pass_needs_the_acceptance_tests_green(approved: Agent) -> None:
+    own = lambda: approved.tests("1 passed in 0.01s", f"run_pytest {OWN}")
+    assert play7(approved, QA, PASS, own, approved.tests).status == "ok"
+    assert play7(approved, QA, PASS, approved.tests, own).status == "ok"
+    assert refused(play7(approved, QA, PASS, approved.tests), "acceptance tests are not green")
+
+
+@pytest.mark.parametrize(("output", "command"), [(RED, f"run_pytest {OWN}"), ("1 passed in 1s", f"run_pytest {OWN} -k x"),
+                                                 ("1 passed in 1s", "run_pytest tests/acceptance/issue_8.py")])
+def test_what_does_not_count_as_running_them(approved: Agent, output: str, command: str) -> None:
+    record = play7(approved, QA, PASS, lambda: approved.tests(output, command), approved.tests)
+    assert refused(record, "acceptance tests are not green")
+
+
+@pytest.mark.parametrize(("role", "answer"), [(SWE, DONE), (QA, PASS), ("product-manager", "done")])
+def test_nobody_changes_approved_tests(approved: Agent, role: str, answer: str) -> None:
+    own = lambda: approved.tests("1 passed in 0.01s", f"run_pytest {OWN}")
+    record = play7(approved, role, answer, lambda: approved.write(OWN, "def test_x(): assert 1\n"), own, approved.tests)
+    assert refused(record, "a human approved the acceptance tests")
+
+
+def test_references_are_checked(agent: Agent, project: Path) -> None:
+    def warnings(answer: str) -> str:
+        return " | ".join(agent.play("qa-reviewer", answer).warnings)
+
+    assert warnings("| 1 | src/a.py:1 | a.py:1 | https://x.example/y.py:9 | 12:30 |") == ""
+    text = warnings("src/a.py:42, src/ghost.py:3")
+    assert "src/a.py:42 (the file has 1 lines)" in text and "src/ghost.py:3 (no such file)" in text
+    (project / "src/a.py").unlink()
+    agent.write("src/staged.py", "x\n")
+    git(project, "add", "src/staged.py")
+    (project / "src/staged.py").unlink()  # neither on disk nor in a commit: reported, not a crash
+    assert warnings("removed src/a.py:1") == "" and "src/staged.py:1" in warnings("src/staged.py:1")

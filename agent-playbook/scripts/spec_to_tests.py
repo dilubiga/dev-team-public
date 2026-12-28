@@ -15,6 +15,9 @@ Usage:
     tracker_view_issue_comments --id 7 | python .claude/scripts/spec_to_tests.py --issue 7
     python .claude/scripts/spec_to_tests.py --issue 7 --spec spec.md --qa-standards CLAUDE.md
 
+With ``--acceptance`` (during grooming) the file is tests/acceptance/issue_7.py,
+which a human approves before the SWE starts (see acceptance.py).
+
 Exit codes: 0 tests written, 1 Claude call or validation failed, 2 usage error,
 3 spec gaps reported (nothing written).
 """
@@ -126,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--spec", type=Path, help="file holding the spec or the issue thread (default: stdin)")
     parser.add_argument("--qa-standards", type=Path, help="CLAUDE.md whose '## QA Standards' section is added")
     parser.add_argument("--out", type=Path, default=Path("tests") / "spec")
+    parser.add_argument("--acceptance", action="store_true", help="write tests/acceptance/issue_N.py")
     parser.add_argument("--model", default="sonnet")
     parser.add_argument("--max-budget-usd", type=float, default=0.50)
     parser.add_argument("--max-turns", type=int, default=2)
@@ -144,6 +148,8 @@ def main(argv: list[str] | None = None) -> int:
         standards = f"\n=== QA STANDARDS OF THE PROJECT ===\n{section}\n" if section else ""
 
     target = args.out / f"test_issue_{args.issue}_spec.py"
+    if args.acceptance:
+        target = Path("tests") / "acceptance" / f"issue_{args.issue}.py"
     if target.exists() and not args.force:
         LOG.error("%s exists; pass --force to regenerate it", target)
         return 2
@@ -167,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
         LOG.error("generated module rejected: %s", err)
         return 1
 
-    args.out.mkdir(parents=True, exist_ok=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
     header = f'"""Acceptance tests for issue #{args.issue}, generated from the spec alone by spec_to_tests.py."""\n\n'
     body = outcome.code if outcome.code.lstrip().startswith('"""') else header + outcome.code
     target.write_text(body, encoding="utf-8")

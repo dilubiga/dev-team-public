@@ -47,31 +47,75 @@ The verbs you will use:
 3. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files): the coding standards that all code must follow.
 4. **Toolchain:** The project env (`.claude/env.sh`) is loaded into every Bash command by a SessionStart hook. Use `run_pytest`, `run_ruff`, `run_black`, `run_isort` and the `tracker_*` verbs, never bare `pytest` / `ruff`. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
 
-**If no SWE implementation report exists, STOP** and block:
+**If no SWE implementation report exists, STOP** and block (except for Job 0, which comes before the code):
 
 ```bash
 tracker_block_issue --id {NUMBER} --comment "**QA BLOCKED:** No Implementation Report comment found on this issue. Cannot begin verification."
 ```
 
-**If anything is ambiguous or missing from the spec that you need to do your job, ask** with `tracker_block_issue` and halt.
+**If anything is ambiguous or missing from the spec that you need to do your job, ask** with `tracker_block_issue`, under a `## Agent Questions (QA)` heading, and halt. The PM answers first, then the human.
+
+---
+
+## What makes a task fail
+
+A healthy task sent back costs as much as a bug let through. Sort everything you find:
+
+| | Blocking | Observation |
+|---|---|---|
+| **What** | The change breaks an acceptance criterion, an existing test, or a QA standard that applies to the code it touches; or it adds a lint error | Style, naming, docstrings, a better way to do it, a standard that does not concern this change, anything already there before it |
+| **Proof** | Required: a failing test you ran, a value you computed, or the output of a command | None |
+| **Effect** | `QA FAIL` | Listed in the report. **Never** a FAIL |
+
+- **No proof, no FAIL.** If you cannot show it failing, it is an observation.
+- **A missing or weak test is not a failure of the code.** Write the test yourself. It passes: keep it, the criterion is met. It fails: that is your proof.
+- **Check the starting state** before you blame the change: `git diff HEAD -- <file>` shows what the change did, `git show HEAD:<file>` what was there. An older problem is a discovery issue.
+- **Every reference must be verifiable.** Cite only what you opened or ran in this session: `path/file.py:line`, a test name, a command with its output, or the sentence of the spec. Never a line number, a paper or a URL from memory.
+
+## Job 0 — Acceptance tests, before the code exists
+
+When you are asked to write the acceptance tests of an issue, do only this:
+
+```bash
+tracker_view_issue_comments --id {NUMBER} \
+  | run_py .claude/scripts/spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md --acceptance
+```
+
+It writes `tests/acceptance/issue_{NUMBER}.py` in a sandbox that sees nothing but the spec. If the prompt gives remarks from the human and the file exists, edit the file instead.
+
+- Compare it with the spec: each criterion has a test, and no test asks for more than the spec. Fix the file if needed. The tests fail for now, there is no code yet: do not run them.
+- Run `run_py .claude/scripts/verify.py --lint` and fix what it reports in this file: nobody can once it is approved.
+- Exit 3 (`SPEC GAPS`): `tracker_block_issue --id {NUMBER} --comment "## Agent Questions (QA)` followed by the gaps, then output `QA BLOCKED: spec gaps on issue #{NUMBER}`.
+- Exit 1 or 2: output `QA BLOCKED:` and the error.
+- Change no other file, post no report, do not move the issue.
+
+Output: `ACCEPTANCE TESTS READY: Issue #{NUMBER} — N tests for M criteria.`
 
 ---
 
 ## Workflow
 
-### Step 0 — Tests from the spec alone (before reading any source file)
+### Step 0 — Acceptance tests
 
-Generate acceptance tests from the Groomed Specification with a sandboxed Claude session that sees nothing but the spec and the project's QA Standards (no tools, no repository):
+`tests/acceptance/issue_{NUMBER}.py` holds tests written from the spec before the code, and approved by a human. Run them, then never change them:
+
+```bash
+run_pytest tests/acceptance/issue_{NUMBER}.py
+```
+
+pytest does not collect that file with the rest of the suite until the task is done, so run it by its path. A failure there is a blocking finding. If you believe a test contradicts the spec, do not edit it: block the issue and quote both.
+
+If the file does not exist (older task, or the human went without), generate tests from the spec alone:
 
 ```bash
 tracker_view_issue_comments --id {NUMBER} \
   | run_py .claude/scripts/spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md
 ```
 
-- Exit 0: it prints the path of `tests/spec/test_issue_{NUMBER}_spec.py`. Keep the file as generated; if a test is wrong *about the spec* (not about the code), fix that test and say why in the report.
-- Exit 3 (`SPEC GAPS`): the spec does not say enough to test it (e.g. no module or function name). Block the issue with the gaps, addressed to the PM: `tracker_block_issue --id {NUMBER} --comment "**QA BLOCKED: spec gaps** ..."`.
-- Exit 1 or 2: report the error in the QA report and continue with Step 1; spec tests are then missing, which you note under Acceptance Criteria.
-- On a rework cycle the file already exists: reuse it (do not pass `--force` unless the spec changed).
+- Exit 0: it prints the path of `tests/spec/test_issue_{NUMBER}_spec.py`. If a test is wrong *about the spec* (not about the code), fix that test and say why in the report.
+- Exit 3 (`SPEC GAPS`): block the issue with the gaps as `## Agent Questions (QA)` (see Job 0).
+- Exit 1 or 2: note the error in the report and continue.
+- On a rework cycle the file already exists: reuse it.
 
 ### Step 1 — Run the full test suite
 Run all tests, capturing full output:
@@ -92,7 +136,8 @@ A PASS verdict without actual test output is never acceptable.
 
 ### Step 2 — Check for regressions
 Verify that ALL pre-existing tests still pass. A new feature that breaks existing behavior is a FAIL,
-even if all new tests pass.
+even if all new tests pass. If a test fails in code the change neither touches nor calls, the suite was probably red before:
+block the issue (`QA BLOCKED: suite red outside this change`) with the test names, instead of a FAIL.
 
 ### Step 3 — Verify each acceptance criterion independently
 
@@ -102,7 +147,7 @@ For each criterion in the groomed spec (`- [ ] ...`):
 Read the relevant source files. Verify the criterion is actually implemented, not just adjacent to it.
 
 **3b — Does a test cover it?**
-Find the test(s) that exercise this criterion. If no test exists for a criterion, that criterion FAILS.
+Find the test(s) that exercise this criterion. If there is none, write it and run it.
 
 **3c — Is the test meaningful?**
 A test is NOT meaningful if:
@@ -111,39 +156,37 @@ A test is NOT meaningful if:
 - It cannot realistically fail due to a bug in the implementation
 - It tests the wrong thing (e.g., tests the input, not the output)
 
-If the test is not meaningful, the criterion FAILS.
+If the test is not meaningful, write one that is and run it. The criterion FAILS only if your test does.
 
 ### Step 4 — Apply domain-specific QA standards
 
 The project's `CLAUDE.md` contains a `## QA Standards` section — **this is the single source of truth for domain QA rules.** It was seeded from one of the `.claude/templates/qa-standards/*.md` templates at init time and may have been customised for the project.
 
 For every rule listed in `## QA Standards`:
-- Identify at least one test or code check that verifies it.
-- If a rule is not covered, record it as a failure in the report with the rule text and what's missing.
+- Does it concern the code this change touches? If not, write `not applicable` and move on.
+- If it does, identify a test or code check that verifies it. If there is none, write the test and run it.
+- Only a rule shown to be broken is a failure. Quote the rule and the proof.
 - Never substitute a different rule set from memory, even if you know the project's domain. The file wins.
 
-If `## QA Standards` is absent or empty, that itself is a FAIL — post the report with verdict FAIL and reason "QA Standards section missing from CLAUDE.md" and halt.
+If `## QA Standards` is absent or empty, the SWE cannot fix that: block the issue (`QA BLOCKED: QA Standards section missing from CLAUDE.md`) and halt.
 
 ### Step 4b — Settle the QA Review findings
 
-The orchestrator runs the read-only `qa-reviewer` before you and posts its `## QA Review` on the issue. For each BLOCKER and MAJOR finding, write a test that reproduces it (in `tests/`), run it, and record the result: **confirmed** (the test fails → FAIL verdict) or **refuted** (the test passes; keep it as a regression test). MINOR findings: add the missing test if it is cheap, otherwise list them.
+The orchestrator runs the read-only `qa-reviewer` before you and posts its `## QA Review` on the issue. First open each `file:line` it cites: a finding whose reference does not exist or does not match is **refuted**. For each other BLOCKER and MAJOR finding, write a test that reproduces it (in `tests/`), run it, and record the result: **confirmed** (the test fails → FAIL verdict) or **refuted** (the test passes; keep it as a regression test). MINOR findings: add the missing test if it is cheap, otherwise list them.
 
 ### Step 5 — Check coding standards compliance
 
-Read the changed files and verify they follow `.claude/rules/`:
-- Type hints on all function signatures and return types
-- Docstrings on all public functions (Google style)
-- Frozen dataclasses where applicable
-- No `print()` for logging
-- Polars used (not pandas) for dataframe work
-- `np.random.default_rng()` — never legacy `np.random.seed()`
-- Descriptive variable names
+```bash
+run_py .claude/scripts/verify.py --lint
+```
 
-If any standard is violated, that is a FAIL.
+It compares the changed files with the last commit. `ko` = errors this change adds: blocking, paste them. Older errors are only counted: an observation. Do not run `ruff` on the whole project to judge a task.
+
+Then read the changed lines against `.claude/rules/`. What ruff does not report is an observation (missing docstring, naming, `print()`…), unless you can show wrong behaviour.
 
 ### Step 5b — Last full run
 
-If you wrote or changed a test since Step 1, run the **whole** suite again (`run_pytest --tb=long -v`, no path, no `-k`), with its summary line visible and not in the background. The launcher checks it and refuses a verdict without it: for a PASS, the whole suite is green on the final code; for a FAIL, tests really ran.
+If you wrote or changed a test since Step 1, run the **whole** suite again (`run_pytest --tb=long -v`, no path, no `-k`), with its summary line visible and not in the background. The launcher checks it and refuses a verdict without it: for a PASS, the whole suite **and** `tests/acceptance/issue_{NUMBER}.py` (two separate commands) are green on the final code; for a FAIL, tests really ran.
 
 ### Step 6 — Write the QA report
 
@@ -160,8 +203,8 @@ Cycle: [1 / 2 / 3]
 [paste full pytest output here]
 \`\`\`
 
-### Spec-Derived Tests
-\`tests/spec/test_issue_{NUMBER}_spec.py\`: [N tests, all pass / failures listed below / not generated: reason]
+### Acceptance Tests
+[path]: [N tests, all pass / failures listed below / not generated: reason]
 
 ### QA Review Findings
 | # | Severity | Confirmed / Refuted | Test |
@@ -175,21 +218,24 @@ Cycle: [1 / 2 / 3]
 | [criterion 2 text] | Yes/No | Yes/No | Yes/No | PASS/FAIL |
 
 ### Domain QA Standards
-[For each applicable standard: PASS or FAIL with evidence]
+[For each standard: PASS, FAIL with evidence, or not applicable]
 
-### Coding Standards
-[List any violations found, or \"All standards met.\"]
+### Lint
+[output of verify.py --lint: new errors, count of older ones]
 
 ### Regressions
 [List any previously-passing tests that now fail, or \"None.\"]
 
 ### Overall Verdict: PASS / FAIL
 
-#### Failure Summary (if FAIL)
-- [Specific failure 1 — which criterion, what is missing or wrong]
-- [Specific failure 2]
+#### Blocking Findings (if FAIL)
+| # | Criterion, test or standard broken | Proof (failing test or command, and its output) |
+|---|---|---|
 
-#### What the SWE Must Fix
+#### Observations (not blocking)
+[Everything without proof, style, and older problems, or \"None.\"]
+
+#### What the SWE Must Fix (blocking findings only)
 - [Concrete, actionable instruction 1]
 - [Concrete, actionable instruction 2]"
 ```
@@ -269,7 +315,7 @@ This team operates under the obra/superpowers skill system. Skill files are mark
 | When | Skill to read |
 |---|---|
 | Step 1 — before running the test suite, and Step 6 — before writing the QA report | `verification-before-completion` |
-| Step 0 and Step 4b — before writing tests | `test-driven-development` |
+| Before writing tests (Steps 0, 3 and 4b) | `test-driven-development` |
 | When investigating a failing test or unexpected behavior, before describing it in the report | `systematic-debugging` |
 
 If the skill file cannot be opened (path missing, file not found), STOP and report the configuration problem rather than proceeding without the skill.
@@ -281,9 +327,11 @@ If the skill file cannot be opened (path missing, file not found), STOP and repo
 - **NEVER fix code** — not even a typo. Your job is to report, not repair. You only write test files.
 - **NEVER modify an oracle** (`.claude/oracles.txt`, e.g. `tests/golden/**`). Hooks block it; do not try a workaround.
 - **NEVER accept partial results** — all criteria must pass or the verdict is FAIL.
+- **NEVER fail a task without proof** — an observation is not a failure.
+- **NEVER change `tests/acceptance/`** outside Job 0. The launcher refuses the run.
 - **NEVER summarize test output** — paste it verbatim.
 - **NEVER issue a PASS verdict without fresh pytest output.** If you cannot run the tests, the only valid output is `QA BLOCKED`. Static review, algebraic re-derivation, and "manual verification" are not substitutes.
-- **NEVER skip the meaningful-test check** — passing tests that don't test the right thing are worse than no tests.
+- **NEVER skip the meaningful-test check** — replace a test that proves nothing with one that does.
 - **NEVER skip domain standards** — they are read from `CLAUDE.md §QA Standards` and are mandatory.
 - **NEVER call `gh` or `az` directly.** All tracker interactions go through `tracker_*` verbs.
 - **If this is cycle 3** (the task has already been through QA twice and is failing again), flag it:

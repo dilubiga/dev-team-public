@@ -7,11 +7,15 @@ it checks:
     SWE COMPLETE, QA PASS   the last test run is green, the code has not changed
                             since, and the count given is the real one
     QA PASS                 the whole suite ran, not only a part of it
+                            as well as the task's acceptance tests, if it has some
     QA FAIL                 tests really ran
+    ACCEPTANCE TESTS READY  the file is there, and it is the only change
     every team role         the files changed are in the role's write scope, and
-                            only on-call made commits
+                            only on-call made commits. Nobody else changes
+                            tests/acceptance/: a human approved those tests
 
-Added `noqa`, `type: ignore`, `skip`, `xfail`... are reported, not refused.
+A `file:line` in the answer that does not exist is reported. Added `noqa`, `type: ignore`, `skip`, `xfail`... are reported
+too, not refused.
 Anything that prevents the check is a refusal: no journal, no proof.
 
 Editing the checkout yourself during a run looks like the agent's work.
@@ -21,6 +25,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 import time
 import uuid
@@ -42,8 +47,11 @@ PROOF_ROLES = frozenset({"software-engineer", "tester"})
 MARKERS = {
     "software-engineer": {"complete": re.compile(r"^\W*SWE COMPLETE\b", re.MULTILINE)},
     "tester": {"pass": re.compile(r"^\W*QA PASS\b", re.MULTILINE),
-               "fail": re.compile(r"^\W*QA (?:CYCLE \d+ )?FAIL\b", re.MULTILINE)},
+               "fail": re.compile(r"^\W*QA (?:CYCLE \d+ )?FAIL\b", re.MULTILINE),
+               "ready": re.compile(r"^\W*ACCEPTANCE TESTS READY\b", re.MULTILINE)},
 }
+ACCEPTANCE = "tests/acceptance/"
+REFERENCE = re.compile(r"(?<![\w/.:\\-])((?:[\w.-]+/)*[\w-][\w.-]*\.(?:py|pyi|ipynb|md|toml|cfg|ini|json|ya?ml|sh|txt)):(\d+)")
 CLAIM = re.compile(r"\bTests: (\d+) passed\b")
 # Written by the team's own tools on behalf of any role.
 TOOLING = ("tracker/", "logs/", ".claude/evidence/", ".claude/breaker/", ".claude/handoff/", ".claude/review/", ".claude/worktrees/",
@@ -70,9 +78,10 @@ class Gate:
     before: dict[str, str] | None  # None: no git repository yet
     commit: str
     started: int
+    issue: str = ""  # number, from the label issue-N
 
     @classmethod
-    def start(cls, role: str, root: Path) -> Gate:
+    def start(cls, role: str, root: Path, label: str = "") -> Gate:
         """Open a new journal and note the files' state.
 
         Raises:
@@ -86,22 +95,58 @@ class Gate:
         if not is_repo and role in PROOF_ROLES:
             raise ValueError(f"{root} is not a git repository: changes to the code could not be checked")
         return cls(role, root, folder / f"{uuid.uuid4().hex}.jsonl", snapshot(root) if is_repo else None,
-                   head(root) if is_repo else "", int(time.time()))
+                   head(root) if is_repo else "", int(time.time()),
+                   label.removeprefix("issue-") if re.fullmatch(r"issue-\d+", label) else "")
 
     def check(self, answer: str) -> Verdict:
         """The verdict on a run that ended normally."""
         verdict = Verdict()
         records = self.records()
-        if self.role in PROOF_ROLES:
+        ready = self.role == "tester" and self.results(answer) == ["ready"]
+        if ready:
+            if not (self.root / ACCEPTANCE / f"issue_{self.issue}.py").is_file():
+                verdict.reasons.append(f"{ACCEPTANCE}issue_{self.issue or 'N'}.py does not exist")
+        elif self.role in PROOF_ROLES:
             verdict.reasons += self.proof(answer, records)
         if self.before is None:
             verdict.warnings.append("there was no git repository at the start: the changed files were not checked")
             return verdict
-        self.check_files(verdict, self.root, self.before)
+        self.check_files(verdict, self.root, self.before, ready)
         for copy in sorted({r["root"] for r in records if "root" in r} - {str(self.root)}):
             if Path(copy).is_dir():
-                self.check_files(verdict, Path(copy), {})
+                self.check_files(verdict, Path(copy), {}, ready)
+        copies = [Path(r["root"]) for r in records if "root" in r and Path(r["root"]).is_dir()]
+        verdict.warnings += self.bad_references(answer, [self.root, *copies])
         return verdict
+
+    def results(self, answer: str) -> list[str]:
+        """Names of the result markers in the answer."""
+        return [name for name, marker in MARKERS[self.role].items() if marker.search(answer)]
+
+    @staticmethod
+    def bad_references(answer: str, roots: list[Path]) -> list[str]:
+        """`file:line` references of the answer that lead nowhere."""
+        cited = sorted(set(REFERENCE.findall(answer)))
+        if not cited:
+            return []
+        bad = []
+        files = {root: [f for f in git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0") if f]
+                 for root in set(roots)}
+        for name, line in cited:
+            lengths = []
+            for root, known in files.items():
+                for found in (f for f in known if f == name or f.endswith("/" + name)):
+                    if (root / found).is_file():
+                        text = (root / found).read_text(encoding="utf-8", errors="replace")
+                    else:  # deleted by the change: the last commit still has it
+                        text = subprocess.run(["git", "show", f"HEAD:./{found}"], cwd=root, capture_output=True,
+                                              encoding="utf-8", errors="replace", check=False).stdout
+                    lengths.append(len(text.splitlines()))
+            if not lengths:
+                bad.append(f"reference not found: {name}:{line} (no such file)")
+            elif not 1 <= int(line) <= max(lengths):
+                bad.append(f"reference not found: {name}:{line} (the file has {max(lengths)} lines)")
+        return bad
 
     def records(self) -> list[dict[str, Any]]:
         if not self.journal.is_file():
@@ -110,9 +155,9 @@ class Gate:
 
     def proof(self, answer: str, records: list[dict[str, Any]]) -> list[str]:
         """Reasons why the answer's marker is not backed by the journal."""
-        said = [name for name, marker in MARKERS[self.role].items() if marker.search(answer)]
+        said = self.results(answer)
         if len(said) != 1:
-            expected = "SWE COMPLETE" if self.role == "software-engineer" else "QA PASS or QA FAIL"
+            expected = "SWE COMPLETE" if self.role == "software-engineer" else "QA PASS, QA FAIL or ACCEPTANCE TESTS READY"
             return [f"the answer must give exactly one result, {expected}"]
         problems = [r["problem"] for r in records if "problem" in r]
         if problems:
@@ -141,6 +186,11 @@ class Gate:
             proof = full[-1]
             if not proof["exit_ok"] or proof["failed"] or proof["errors"] or not proof["passed"]:
                 return [f"the last run of the whole suite is not green: {proof['command']}"]
+            own = f"{ACCEPTANCE}issue_{self.issue}.py"
+            if self.issue and (self.root / own).is_file():
+                ran = [r for r in records if own in r["acceptance"] and r["code"] == last["code"] and r["root"] == last["root"]]
+                if not ran or not ran[-1]["exit_ok"] or ran[-1]["failed"] or ran[-1]["errors"] or not ran[-1]["passed"]:
+                    return [f"the acceptance tests are not green on the final code: run_pytest {own}"]
         if not Path(last["root"]).is_dir():
             return [f"{last['root']}, where the tests ran, no longer exists: the code cannot be checked"]
         if fingerprint(Path(last["root"])) != last["code"]:
@@ -152,7 +202,7 @@ class Gate:
             reasons.append(f"the answer says {claim[-1]} passed, the test run says {proof['passed']}")
         return reasons
 
-    def check_files(self, verdict: Verdict, root: Path, before: dict[str, str]) -> None:
+    def check_files(self, verdict: Verdict, root: Path, before: dict[str, str], ready: bool) -> None:
         """Scope, commits and suppressions for the files changed under `root` during the run."""
         after = snapshot(root)
         changed = {n for n in before.keys() | after.keys() if before.get(n) != after.get(n)}
@@ -167,7 +217,10 @@ class Gate:
             if name.startswith(TOOLING) or top in GENERATED or "__pycache__" in name:
                 continue
             refusal = scope.refusal(name)
-            if refusal:
+            if ready != name.startswith(ACCEPTANCE):
+                verdict.reasons.append(f"changed {name}: " + ("only acceptance tests were asked for" if ready else
+                                       "a human approved the acceptance tests, only a human changes them"))
+            elif refusal:
                 verdict.reasons.append(f"changed out of scope: {refusal}")
             for line in self.added(root, name):
                 if SUPPRESSION.search(line):

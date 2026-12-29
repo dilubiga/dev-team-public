@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -59,6 +60,9 @@ def test_manifests_name_what_exists() -> None:
     (entry,) = load(PLAYBOOK.parent / ".claude-plugin" / "marketplace.json")["plugins"]
     assert entry["name"] == manifest["name"] == "dev-team" and (PLAYBOOK.parent / entry["source"]).resolve() == PLAYBOOK
     assert "version" not in entry and manifest["version"]  # one place to change
+    (needs,) = manifest["dependencies"]
+    assert "version" not in needs  # superpowers has no `superpowers--v…` tag: a range would break the install
+    assert needs["marketplace"] in load(PLAYBOOK.parent / ".claude-plugin" / "marketplace.json")["allowCrossMarketplaceDependenciesOn"]
     assert {Path(a).stem for a in manifest["agents"]} == set(run_headless.ROLE_LIMITS)
     assert {p.parent.name for p in (PLAYBOOK / "skills").glob("*/SKILL.md")} == {"execute", "verify", "init"}
 
@@ -66,6 +70,19 @@ def test_manifests_name_what_exists() -> None:
 def test_the_plugin_declares_the_same_hooks_as_the_template() -> None:
     text = (PLAYBOOK / "hooks" / "hooks.json").read_text(encoding="utf-8")
     assert json.loads(text.replace("${CLAUDE_PLUGIN_ROOT}/hooks/", "$CLAUDE_PROJECT_DIR/.claude/hooks/"))["hooks"] == TEMPLATE["hooks"]
+
+
+def test_every_skill_an_agent_loads_is_allowed_and_the_agent_has_the_tool() -> None:
+    used = set()
+    for agent in (PLAYBOOK / "agents").glob("*.md"):
+        text = agent.read_text(encoding="utf-8")
+        named = set(re.findall(r"`(superpowers:[a-z-]+)`", text))
+        assert bool(named) is bool(re.search(r"^tools:.*\bSkill\b", text, re.MULTILINE)), agent.name
+        used |= named
+    assert used and {f"Skill({name})" for name in used} == {r for r in TEMPLATE["permissions"]["allow"] if r.startswith("Skill(")}
+    left = [p for p in PLAYBOOK.rglob("*") if p.suffix in {".md", ".sh", ".template"}
+            and "SUPERPOWERS_SKILLS_DIR" in p.read_text(encoding="utf-8")]
+    assert [p.name for p in left] == ["PORTING.md.template"]  # says an old line does nothing
 
 
 # ── A project that uses it ───────────────────────────────────────────────────
@@ -120,6 +137,7 @@ def test_nobody_changes_the_plugin_itself(project: Path, role: str | None) -> No
 def test_the_launcher_asks_for_the_plugin_agent(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[run_headless.RunConfig] = []
     monkeypatch.setattr(run_headless, "run", lambda _p, cfg, *_: seen.append(cfg) or (_ for _ in ()).throw(SystemExit(0)))
+    monkeypatch.setenv("DEV_TEAM_PLUGIN_DIRS", "/opt/superpowers")
     monkeypatch.chdir(project)
     for _ in range(2):
         with pytest.raises(SystemExit):
@@ -127,7 +145,7 @@ def test_the_launcher_asks_for_the_plugin_agent(project: Path, monkeypatch: pyte
         (project / ".claude" / "agents").mkdir(exist_ok=True)  # second time: the project's own agent wins
         (project / ".claude" / "agents" / "tester.md").write_text("---\nmodel: haiku\n---\n", encoding="utf-8")
     plugin, own = (" ".join(c.command()) for c in seen)
-    assert f"--plugin-dir {PLAYBOOK} --agent dev-team:tester" in plugin and "--model sonnet" in plugin
+    assert f"--plugin-dir {PLAYBOOK} --plugin-dir /opt/superpowers --agent dev-team:tester" in plugin and "--model sonnet" in plugin
     assert "--plugin-dir" not in own and "--agent tester" in own and "--model haiku" in own
 
 

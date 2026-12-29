@@ -13,7 +13,6 @@ setup() {
     git -C "${MAIN}" -c user.name=t -c user.email=t@example.invalid commit -q -m env
     git -C "${MAIN}" worktree add -q "${WORK}/wt" -b wt
     unset TRACKER_FILE_ROOT
-    export SUPERPOWERS_SKILLS_DIR="${PLAYBOOK}"   # silence the skills warning
 }
 
 teardown() {

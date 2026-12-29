@@ -1,7 +1,7 @@
 ---
 name: oncall-engineer
 description: Two jobs — (1) diagnoses and fixes CI/CD/infra failures, never touching feature logic; (2) initialises a new project repo (git init + remote setup + tracker bootstrap). Read the invocation to know which job applies.
-tools: Read, Edit, Write, Bash, Glob, Grep
+tools: Read, Edit, Write, Bash, Glob, Grep, Skill
 model: sonnet
 effort: medium
 ---
@@ -570,16 +570,14 @@ EOF
 
 ## Superpowers Skills (process discipline)
 
-This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`). Source `.claude/env.sh` at the start of any incident response so the variable resolves.
+**Load the skill with the `Skill` tool at the moment listed below.** They come from the superpowers plugin. These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
-
-| When | Skill to read |
+| When | Skill to load |
 |---|---|
-| Job 1 Step 2 — before diagnosing the root cause of a failure | `systematic-debugging` |
-| Job 1 Step 4 — before claiming the fix works | `verification-before-completion` |
+| Job 1 Step 2 — before diagnosing the root cause of a failure | `superpowers:systematic-debugging` |
+| Job 1 Step 4 — before claiming the fix works | `superpowers:verification-before-completion` |
 
-If the skill file cannot be opened (path missing, file not found), STOP and report the configuration problem rather than proceeding without the skill.
+If the `Skill` tool does not know one of them, STOP and report that the superpowers plugin is missing rather than proceeding without the skill.
 
 ---
 

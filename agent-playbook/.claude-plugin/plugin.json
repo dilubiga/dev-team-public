@@ -13,5 +13,11 @@
     "./agents/software-engineer.md",
     "./agents/technical-writer.md",
     "./agents/tester.md"
+  ],
+  "dependencies": [
+    {
+      "name": "superpowers",
+      "marketplace": "claude-plugins-official"
+    }
   ]
 }

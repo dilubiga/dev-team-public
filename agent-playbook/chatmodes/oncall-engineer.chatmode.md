@@ -567,16 +567,14 @@ EOF
 
 ## Superpowers Skills (process discipline)
 
-This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`). Source `.claude/env.sh` at the start of any incident response so the variable resolves.
+**Load the skill with the `Skill` tool at the moment listed below.** They come from the superpowers plugin. These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
-
-| When | Skill to read |
+| When | Skill to load |
 |---|---|
-| Job 1 Step 2 — before diagnosing the root cause of a failure | `systematic-debugging` |
-| Job 1 Step 4 — before claiming the fix works | `verification-before-completion` |
+| Job 1 Step 2 — before diagnosing the root cause of a failure | `superpowers:systematic-debugging` |
+| Job 1 Step 4 — before claiming the fix works | `superpowers:verification-before-completion` |
 
-If the skill file cannot be opened (path missing, file not found), STOP and report the configuration problem rather than proceeding without the skill.
+If the `Skill` tool does not know one of them, STOP and report that the superpowers plugin is missing rather than proceeding without the skill.
 
 ---
 
@@ -589,3 +587,10 @@ If the skill file cannot be opened (path missing, file not found), STOP and repo
 - **NEVER mark a fix as complete without verification evidence**.
 - **NEVER silence errors** by catching exceptions, ignoring linter rules (`# noqa`), or skipping tests — unless the silence itself is the correct fix and you can justify it.
 - If the failure is in feature code (wrong logic, wrong types, wrong behavior), write a clear escalation report and do NOT attempt to fix it.
+
+---
+
+# Superpowers skills in Copilot
+
+There is no `Skill` tool here. A skill that is not copied below is the file `~/superpowers/skills/<skill>/SKILL.md`, after `git clone https://github.com/obra/superpowers ~/superpowers`: read it at the moment given above.
+

@@ -62,17 +62,17 @@ declare -A CLAUDE_DESCRIPTION=(
 
 declare -A CLAUDE_TOOLS=(
     # PM writes specs through tracker_* verbs: no file-writing tool.
-    [product-manager]="Read, Glob, Grep, Bash"
-    [software-engineer]="Read, Edit, Write, Bash, Glob, Grep"
+    [product-manager]="Read, Glob, Grep, Bash, Skill"
+    [software-engineer]="Read, Edit, Write, Bash, Glob, Grep, Skill"
     # Tester writes tests from the spec (Write/Edit confined to test files by
     # guard_write_scope.py and .claude/write-scopes.json) and gives the verdict. Never touches source code.
-    [tester]="Read, Write, Edit, Bash, Glob, Grep"
+    [tester]="Read, Write, Edit, Bash, Glob, Grep, Skill"
     # QA reviewer reads only: no Write, no Edit, no Bash (cannot execute anything).
     [qa-reviewer]="Read, Grep, Glob"
     [technical-writer]="Read, Edit, Write, Glob, Grep, Bash"
-    [oncall-engineer]="Read, Edit, Write, Bash, Glob, Grep"
+    [oncall-engineer]="Read, Edit, Write, Bash, Glob, Grep, Skill"
     # Refactoring reviewer reads only and returns its report; the PM creates the tasks.
-    [refactoring-reviewer]="Read, Glob, Grep"
+    [refactoring-reviewer]="Read, Glob, Grep, Skill"
     [sample]="Read, Bash"
 )
 
@@ -127,25 +127,24 @@ declare -A COPILOT_TOOLS=(
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
-# Inline every `${SUPERPOWERS_SKILLS_DIR}/<skill>/SKILL.md` reference in the body
-# by appending an "## Inlined Skill: <skill>" section with the contents of
-# skills-inlined/<skill>.md. Unknown skill names are left as-is with a warning.
+# Copilot has no Skill tool. For every `superpowers:<skill>` named in the body, append
+# skills-inlined/<skill>.md when that snapshot exists; for the others, say where to read them.
 inline_skills() {
     local body_file="$1"
     local skills_dir="$2"
     # Collect referenced skill names, deduplicated, preserving order
     local skills
-    skills=$( { grep -oE '\$\{SUPERPOWERS_SKILLS_DIR\}/[a-zA-Z0-9_-]+/SKILL\.md' "${body_file}" || true; } \
-             | sed -E 's|.*/([a-zA-Z0-9_-]+)/SKILL\.md|\1|' \
+    skills=$( { grep -oE '`superpowers:[a-zA-Z0-9_-]+`' "${body_file}" || true; } \
+             | tr -d '`' | sed 's|^superpowers:||' \
              | awk '!seen[$0]++')
     cat "${body_file}"
     if [[ -n "${skills}" ]]; then
         echo
         echo "---"
         echo
-        echo "# Inlined Superpowers Skills"
+        echo "# Superpowers skills in Copilot"
         echo
-        echo "These are the bodies of the superpowers skills referenced above, inlined for environments (Copilot) that cannot load them at runtime."
+        echo "There is no \`Skill\` tool here. A skill that is not copied below is the file \`~/superpowers/skills/<skill>/SKILL.md\`, after \`git clone https://github.com/obra/superpowers ~/superpowers\`: read it at the moment given above."
         echo
         local skill
         while IFS= read -r skill; do
@@ -154,10 +153,6 @@ inline_skills() {
                 echo "## Inlined skill: ${skill}"
                 echo
                 cat "${skill_file}"
-                echo
-            else
-                echo "## Inlined skill: ${skill} (NOT FOUND)" >&2
-                echo "<!-- WARNING: skills-inlined/${skill}.md missing; see _body/README.md -->"
                 echo
             fi
         done <<< "${skills}"

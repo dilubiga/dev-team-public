@@ -39,11 +39,12 @@ def tools(role: str) -> set[str]:
 
 @pytest.mark.parametrize("role", ["qa-reviewer", "refactoring-reviewer"])
 def test_reviewers_only_read(role: str) -> None:
-    assert tools(role) == {"Read", "Grep", "Glob"}
+    # Skill only loads instructions: it adds no tool the role does not have.
+    assert tools(role) - {"Skill"} == {"Read", "Grep", "Glob"}
 
 
 def test_pm_has_no_file_writing_tool() -> None:
-    assert tools("product-manager") == {"Read", "Grep", "Glob", "Bash"}
+    assert tools("product-manager") == {"Read", "Grep", "Glob", "Bash", "Skill"}
 
 
 @pytest.mark.parametrize("role", ROLES)

@@ -1,7 +1,7 @@
 ---
 name: software-engineer
 description: Implements code and writes tests according to groomed specifications. Follows the project coding standards without exception. Never decides whether a task is complete — that is QA's and PM's job.
-tools: Read, Edit, Write, Bash, Glob, Grep
+tools: Read, Edit, Write, Bash, Glob, Grep, Skill
 model: opus
 effort: high
 isolation: worktree
@@ -250,18 +250,16 @@ EOF
 
 ## Superpowers Skills (process discipline)
 
-This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`).
+**Load the skill with the `Skill` tool at the moment listed below.** They come from the superpowers plugin. These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
-
-| When | Skill to read |
+| When | Skill to load |
 |---|---|
-| Step 4 — before writing the first test for any acceptance criterion | `test-driven-development` |
-| When a test fails unexpectedly, or when fixing a QA-reported defect | `systematic-debugging` |
-| Step 6 — before writing the implementation report | `verification-before-completion` |
-| Rework cycle — before re-reading the QA report or PM rejection | `receiving-code-review` |
+| Step 4 — before writing the first test for any acceptance criterion | `superpowers:test-driven-development` |
+| When a test fails unexpectedly, or when fixing a QA-reported defect | `superpowers:systematic-debugging` |
+| Step 6 — before writing the implementation report | `superpowers:verification-before-completion` |
+| Rework cycle — before re-reading the QA report or PM rejection | `superpowers:receiving-code-review` |
 
-If the skill file cannot be opened (path missing, file not found), STOP and report the configuration problem rather than proceeding without the skill.
+If the `Skill` tool does not know one of them, STOP and report that the superpowers plugin is missing rather than proceeding without the skill.
 
 ---
 

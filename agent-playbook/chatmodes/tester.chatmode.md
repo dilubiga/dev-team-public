@@ -313,17 +313,15 @@ EOF
 
 ## Superpowers Skills (process discipline)
 
-This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`).
+**Load the skill with the `Skill` tool at the moment listed below.** They come from the superpowers plugin. These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
-
-| When | Skill to read |
+| When | Skill to load |
 |---|---|
-| Step 1 — before running the test suite, and Step 6 — before writing the QA report | `verification-before-completion` |
-| Before writing tests (Steps 0, 3 and 4b) | `test-driven-development` |
-| When investigating a failing test or unexpected behavior, before describing it in the report | `systematic-debugging` |
+| Step 1 — before running the test suite, and Step 6 — before writing the QA report | `superpowers:verification-before-completion` |
+| Before writing tests (Steps 0, 3 and 4b) | `superpowers:test-driven-development` |
+| When investigating a failing test or unexpected behavior, before describing it in the report | `superpowers:systematic-debugging` |
 
-If the skill file cannot be opened (path missing, file not found), STOP and report the configuration problem rather than proceeding without the skill.
+If the `Skill` tool does not know one of them, STOP and report that the superpowers plugin is missing rather than proceeding without the skill.
 
 ---
 
@@ -341,3 +339,10 @@ If the skill file cannot be opened (path missing, file not found), STOP and repo
 - **NEVER call `gh` or `az` directly.** All tracker interactions go through `tracker_*` verbs.
 - **If this is cycle 3** (the task has already been through QA twice and is failing again), flag it:
   `QA CYCLE 3 FAIL — escalate to human.`
+
+---
+
+# Superpowers skills in Copilot
+
+There is no `Skill` tool here. A skill that is not copied below is the file `~/superpowers/skills/<skill>/SKILL.md`, after `git clone https://github.com/obra/superpowers ~/superpowers`: read it at the moment given above.
+

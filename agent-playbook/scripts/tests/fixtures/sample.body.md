@@ -2,7 +2,7 @@
 
 You are a sample agent used only by the build-prompts.sh test suite.
 
-For process discipline see `${SUPERPOWERS_SKILLS_DIR}/sample/SKILL.md`.
+For process discipline see `superpowers:sample` and `superpowers:other`.
 
 ## Tracker calls
 

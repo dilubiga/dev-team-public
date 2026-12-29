@@ -35,10 +35,16 @@
     - `migrate_to_plugin.py` déplace les anciennes copies vers un dossier de sauvegarde, et refuse si l'une d'elles est personnalisée.
     - Essayé avec Haiku, Linux, `--plugin-dir` : les hooks tournent en `-p`, `agent_type` vaut `dev-team:tester`, un sous-agent du plugin est reconnu, son modèle suivi, et il travaille dans son propre worktree.
     - Reste : pilote sous Windows, puis version 1.0.0 et étiquette `dev-team--v1.0.0` (`claude plugin tag`).
-12. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+12. **superpowers (issue #14)** : dépendance du plugin, prise dans `claude-plugins-official`. Les agents appellent `superpowers:<nom>` avec l'outil `Skill`; `SUPERPOWERS_SKILLS_DIR` n'existe plus.
+    - Pas de plage de versions : superpowers publie des étiquettes `v7.1.0`, une plage exige `superpowers--v7.1.0`. La marketplace officielle fixe un commit (7.0.2 le 2026-12-28).
+    - Coût mesuré par `claude plugin details` : environ 760 tokens par session pour dev-team et 850 pour superpowers, puis 850 à 6 300 par compétence chargée.
+    - Sans superpowers, Claude Code désactive aussi dev-team, gardes comprises. Le lanceur échoue alors sans rien lancer.
+13. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
 - Le plugin installé depuis GitHub (`/plugin install`) et sa mise à jour : seul `--plugin-dir` a été essayé.
+- L'installation automatique de superpowers comme dépendance : essayé avec deux `--plugin-dir` et la version 7.1.0.
+- L'appel d'une compétence par un agent dans le mode copie : même outil, non essayé.
 - La migration d'un vrai projet : tests sur des projets créés pour l'occasion.
 - Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.
 - `/execute` comme orchestrateur, sur un ticket complet. Les rôles, eux, ont été essayés un par un (2026-12-28, Linux, Sonnet et Haiku, suivi par fichiers).

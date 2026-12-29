@@ -4,5 +4,6 @@ handoff/
 review/
 evidence/
 breaker/
+batch/
 worktrees/
 __pycache__/

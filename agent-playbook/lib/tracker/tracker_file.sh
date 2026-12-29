@@ -310,6 +310,25 @@ tracker_file_create_issue() {
             return 1 ;;
     esac
 
+    # Two agents may create a task at the same time: `mkdir` lets only one take a number.
+    # The empty folder stays until the file exists, then goes.
+    local tries=0
+    while ! mkdir "${root}/.id-${id}" 2>/dev/null; do
+        tries=$((tries + 1))
+        if (( tries > 50 )); then
+            tracker_log_error "tracker_file_create_issue" "cannot reserve a number: remove ${root}/.id-* if no agent is running"
+            return 1
+        fi
+        sleep 0.1
+        id="$(_tracker_file_next_id)"
+    done
+    # Taken between the scan and the reservation: scan again while holding it.
+    if _tracker_file_find_path "$id" >/dev/null; then
+        rmdir "${root}/.id-${id}"
+        tracker_file_create_issue "$@"
+        return $?
+    fi
+
     path="${root}/${id}-${slug}.${suffix}.md"
     {
         printf '# Task: %s\n\n' "${F[title]}"
@@ -319,6 +338,7 @@ tracker_file_create_issue() {
         printf '## Role\n%s\n\n' "${F[role]}"
         printf -- '---\n<!-- Below this line is filled by agents — do not edit manually -->\n'
     } > "$path"
+    rmdir "${root}/.id-${id}"
     printf '#%s\n' "$id"
 }
 

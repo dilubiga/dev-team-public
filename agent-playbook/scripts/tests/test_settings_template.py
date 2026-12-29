@@ -23,7 +23,8 @@ def test_sandbox_value_types() -> None:
 def test_only_protected_code_leaves_the_sandbox() -> None:
     """They need the network and a login; they live under paths agents can't edit."""
     assert SANDBOX["excludedCommands"] == ["tracker_*", "dev_team spec_to_tests.py *",
-                                           "dev_team run_headless.py *"]
+                                           "dev_team run_headless.py *",
+                                           *(f"dev_team task_worktrees.py {c} *" for c in ("open", "review", "commit", "integrate"))]
     assert "Bash(*run_headless.py*)" in SETTINGS["permissions"]["ask"]  # out of the sandbox, so a human agrees
     assert {"Edit(./.claude/lib/**)", "Edit(./.claude/env.sh)", "Edit(./.claude/scripts/**)"} <= set(PERMISSIONS["deny"])
 

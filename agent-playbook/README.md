@@ -469,6 +469,8 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 | **Unattended runs** | `scripts/run_headless.py` | `claude -p` with turn and dollar limits (built in for each role with `--agent <role>`, mandatory otherwise), an explicit permission mode, one line per run in `logs/headless.jsonl`, and an exit code: 1 error, 3 blocked, 4 wrong model, 5 handoff refused, 6 task stopped. |
 | **Evidence at each handoff** | `scripts/handoff_gate.py` + `hooks/evidence_log.py` | `SWE COMPLETE` and `QA PASS` need a green last test run, unchanged code since, and the exact count; `QA PASS` needs the whole suite; `QA FAIL` needs tests that really ran. Files changed out of the role's scope, or a commit, refuse the handoff too. Added `noqa`, `skip`… are reported. Don't edit the checkout during a run: your changes would be taken for the agent's. |
 | **Acceptance tests** | `scripts/acceptance.py` | Written by QA from the spec, before the code; approved when a human has them committed. `issue_N.py` stays out of the suite while the task is in progress, then becomes `test_issue_N.py`. A run that changes them is refused, and `QA PASS` needs them green |
+| **Budget and places** | `scripts/batch.py` | One `/execute` spends at most `execute_budget_usd`; a role that does not fit is not launched (exit 7). At most `max_parallel` agents at once, and one per checkout: a second one waits |
+| **One worktree per task** | `scripts/task_worktrees.py` | With `max_parallel` above 1, tasks do not share files. A finished task is merged with the others and checked before your checkout moves; on a conflict or a red test, nothing moves |
 | **Breaker per task** | `scripts/breaker.py` | After 3 returns (QA FAIL or PM REJECTED), or 2 failed runs in a row of the same role, nothing more is launched for that issue; the others carry on. See the stopped tasks with `python .claude/scripts/breaker.py status`. Once the cause is fixed, a human runs `python .claude/scripts/breaker.py reset --label issue-7`, then unblocks the issue. |
 | **Upgrade** | `scripts/upgrade_project.py` | Brings an existing project to this version: adds missing files, replaces the ones never customised, lists the rest for review. Report only unless `--apply`. Re-running `init-project.sh` alone would leave the new hooks undeclared. |
 | **Environment hook** | `hooks/load_env.py` (SessionStart) | Loads `.claude/env.sh` into every Bash command, so agents call `tracker_*` and `run_pytest` plainly and allow rules can match them. |
@@ -549,6 +551,8 @@ agent-playbook/
 │       ├── cli-tool.md
 │       └── data-pipeline.md
 └── scripts/
+    ├── batch.py                       ← How many agents at once, and the budget of one /execute
+    ├── task_worktrees.py              ← One worktree per task, and its way back
     ├── migrate_to_plugin.py           ← Moves a project from copied files to the plugin
     ├── init-project.sh                ← Bootstrap script for new projects (auto-detects GH_OWNER via gh api user)
     ├── init-github-tracker.sh         ← Create GitHub labels + Project fields

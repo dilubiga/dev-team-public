@@ -145,7 +145,8 @@ The orchestrator is the main Claude Code session that coordinates the agents. It
 - Pick the next `N` tasks from `tracker/*.todo.md`, ordered by sequence number
 - Process tasks in a batch before starting the next batch
 - If a task is **blocked** (waiting for human input), skip it and pick the next available task
-- Do NOT process more than `batch_size` tasks simultaneously
+- One task at a time by default. With `max_parallel` above 1 in `CLAUDE.md`, tasks run at once, each in its own worktree and branch; one agent per checkout, never more than `max_parallel` agents
+- One `/execute` spends at most `execute_budget_usd` (`CLAUDE.md`). A human opens each budget
 - **Refactoring tasks** that the Refactoring Reviewer created as `*.todo.md` files are processed identically to any other task — PM grooms them, SWE implements, QA verifies, PM accepts. No special handling is needed.
 
 ### The Recurring Loop

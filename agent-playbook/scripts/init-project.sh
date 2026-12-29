@@ -301,13 +301,15 @@ done
 #   spec_to_tests.py     tester: acceptance tests from the spec alone (sandboxed claude -p)
 #   run_headless.py      claude -p with limits, a log line and an exit code; model_report.py reads the model log
 #   handoff_gate.py      used by run_headless.py: refuses a "done" that no test run backs
+#   batch.py             used by run_headless.py: how many agents at once, and the budget of one /execute
+#   task_worktrees.py    one worktree per task, for /execute with max_parallel above 1
 #   breaker.py           used by run_headless.py: stops a task that keeps failing; a human resets it
 #   acceptance.py        /execute: are the acceptance tests of an issue approved?
 #   verify.py            ruff, mypy, pytest, oracle integrity: one OK/KO verdict (/verify)
 #   ioc_scan.py          supply-chain worm indicators and persistence vectors (python .claude/scripts/ioc_scan.py)
 SCRIPTS_DST="${TARGET_DIR}/.claude/scripts"
 mkdir_if_absent "${SCRIPTS_DST}"
-for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py verify.py run_headless.py handoff_gate.py breaker.py acceptance.py model_report.py; do
+for script_file in worktree_handoff.py spec_to_tests.py ioc_scan.py verify.py run_headless.py handoff_gate.py breaker.py batch.py task_worktrees.py acceptance.py model_report.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/scripts/${script_file}" "${SCRIPTS_DST}/${script_file}"
 done
 

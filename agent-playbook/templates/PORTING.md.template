@@ -83,6 +83,10 @@ These explanations used to live as comments inside `CLAUDE.md`; they moved here 
 
 **`batch_size`** — how many tasks `/execute` processes per batch (default: 2).
 
+**`max_parallel`** — how many agents work at once (default: 1, one task after the other). Above 1, each task has its own worktree, `.claude/worktrees/issue-N`, on a branch `task/issue-N`; a finished task is checked together with the others before it reaches your checkout. Commit `.claude/` first: a worktree only has committed files, plus the ignored ones named in `.worktreeinclude`. If your package is installed with `pip install -e`, set pytest's `pythonpath`, or the tests would read the main checkout's code.
+
+**`execute_budget_usd`** — the most one `/execute` may spend (default: 40). A role reserves its own ceiling before it starts (10 $ for the software-engineer), so leave room for `max_parallel` roles. `dev_team batch.py status` shows what is left.
+
 **`tracker`** — `file` (default), `github-issues`, or `azure-boards`. `.claude/env.sh` reads this line and exports `TRACKER_BACKEND` automatically. NB: `azure-boards` has all 12 verbs implemented in `lib/tracker/tracker_azure.sh`, but the surrounding bootstrap (init-azure-tracker script, AZ_* env vars in project.env, on-call agent Azure branch) is not yet shipped — only `file` and `github-issues` are bootstrappable end-to-end via `init-project.sh`.
 
 **GitHub Project (github-issues mode).** Fill in BEFORE running the On-Call agent to initialise the repo.

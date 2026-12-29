@@ -23,7 +23,16 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from _hooklib import glob_to_regex, in_plugin, project_dir, read_payload, relative_to_project, static_prefix, team_role
+from _hooklib import (
+    glob_to_regex,
+    in_another_checkout,
+    in_plugin,
+    project_dir,
+    read_payload,
+    relative_to_project,
+    static_prefix,
+    team_role,
+)
 
 PATH_KEYS = ("file_path", "notebook_path", "path")
 SCOPES_FILE = ".claude/write-scopes.json"
@@ -124,6 +133,8 @@ def check_path(path: str, root: Path, cwd: Path, scope: Scope) -> str | None:
         return f"`{path}` belongs to the dev-team plugin itself"
     rel = relative_to_project(path, root, cwd)
     if rel is None:
+        if in_another_checkout(path, root, cwd):
+            return f"`{path}` belongs to another checkout: this task's files are under {root.as_posix()}"
         if scope.allow is None:
             return None  # deny-list role: permission rules decide outside the project
         return f"`{path}` is outside the project; this role may only write {', '.join(scope.allow) or 'nothing'}"

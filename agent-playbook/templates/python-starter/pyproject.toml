@@ -1,0 +1,26 @@
+[project]
+name = "my-project"
+version = "0.1.0"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+# .claude/ holds the team's own files: they are not your code.
+[tool.ruff]
+line-length = 120
+extend-exclude = [".claude"]
+
+[tool.black]
+line-length = 120
+extend-exclude = '/\.claude/'
+
+[tool.isort]
+profile = "black"
+line_length = 120
+extend_skip = [".claude"]
+
+[tool.mypy]
+files = ["src"]
+strict = true

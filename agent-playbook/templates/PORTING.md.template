@@ -19,7 +19,9 @@ agents cannot do them.**
 ```
 .claude/
 ├── agents/                # the dev-team — do not edit
-├── commands/              # /execute slash command
+├── skills/                # /execute and /verify
+├── rules/                 # coding standards, loaded by path
+├── scripts/               # run_headless, verify, batch, breaker…
 ├── env.sh                 # toolchain bootstrap; auto-sources project.env,
 │                          # derives TRACKER_BACKEND from CLAUDE.md, and
 │                          # sources lib/tracker/tracker.sh
@@ -71,7 +73,6 @@ The agents read these fields:
 - [ ] `## QA Standards` — domain-specific rules (this section is **mandatory**; the tester agent fails the task if it's missing or empty). `init-project.sh` injected the template you chose; customise it.
 - [ ] `### Task Tracker` — `tracker:` field (`file`, `github-issues`, or `azure-boards`). `.claude/env.sh` reads this line and exports `TRACKER_BACKEND` automatically; you do not set it by hand. For `azure-boards`, `scripts/azdo-setup.sh` prepares the project and `scripts/init-azure-tracker.sh` checks it (§4-AZ). `scripts/tracker-trial.sh` then walks one test ticket through every state.
 - [ ] `### GitHub Project` — fill in `github_project_action`, `github_project_number`, `project:`, `repo:` if using GitHub Issues mode
-- [ ] `### Agent Variant` — `github` or `file`
 
 ### 3a. Reference: CLAUDE.md config keys
 

@@ -1,6 +1,11 @@
-# Claude Code state (per-machine, auto-generated — never commit)
-.claude/settings.json
+# Personal Claude Code settings. .claude/settings.json is shared: it is committed
 .claude/settings.local.json
+CLAUDE.local.md
+
+# Secrets and virtual environments
+.env
+.env.*
+.venv/
 
 # Python bytecode (embeds absolute paths from the dev machine — never commit)
 __pycache__/

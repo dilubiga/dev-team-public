@@ -7,10 +7,13 @@ Framework multi-agents pour Claude Code et Copilot (`agent-playbook/`), avec un 
 ## Commandes (depuis `agent-playbook/`)
 - `make test` : toutes les suites, sans appel payant
 - `make lint` : shellcheck et ruff
+- Un seul fichier de tests : `python -m pytest scripts/tests/test_breaker.py -q`
 - `make check` : les prompts générés sont à jour, à lancer après le commit
 
 ## À savoir
-- Les prompts se modifient dans `agents/_body/`, `rules/` et `skills/`, puis `bash scripts/build-prompts.sh`. Les fichiers générés (`agents/*.md`, `chatmodes/`, `copilot/`) ne se modifient pas à la main.
+- Les prompts se modifient dans `agents/_body/`, `rules/` et `skills/`, puis `bash scripts/build-prompts.sh`. Les fichiers générés (`agents/*.md`, `chatmodes/`, `copilot/`) ne se modifient pas à la main : `.claude/settings.json` le refuse.
+- `main` est protégée : une branche, une PR, et la CI verte. PR et fusion seulement quand le propriétaire le demande.
+- Dépôt public : jamais de nom de projet privé, de chemin personnel, d'adresse courriel ni de donnée réelle, commits et PR compris.
 - `scripts/demos/phase*.py` appelle `claude -p` et coûte quelques centimes. Seul `phase2.py --offline` est gratuit.
 
 # Compact instructions

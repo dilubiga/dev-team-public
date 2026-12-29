@@ -1,6 +1,6 @@
 {
     "chat.tools.terminal.autoApprove": {
         "&": false,
-        "Move-Item": true
+        "Move-Item": false
     }
 }

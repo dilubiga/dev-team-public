@@ -5,6 +5,7 @@
   "author": {
     "name": "dev-team-public"
   },
+  "license": "MIT",
   "agents": [
     "./agents/oncall-engineer.md",
     "./agents/product-manager.md",

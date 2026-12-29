@@ -1,5 +1,7 @@
 # Agent Playbook — Reusable AI Development Team
 
+> **First project?** [`docs/demarrer-un-projet.md`](../docs/demarrer-un-projet.md) (in French) goes step by step, from an empty folder to the first commit.
+
 A portable framework for deploying a consistent AI development team on any project.
 Think of it as a consulting firm's operating manual: the methodology stays the same, only the client brief changes.
 
@@ -26,7 +28,7 @@ Think of it as a consulting firm's operating manual: the methodology stays the s
 
 ## What This Is
 
-This playbook defines a **6-agent team** that runs inside Claude Code. Each agent has a clearly bounded role. Together they run a disciplined pipeline from raw idea to committed code — with the human ideator in control at every critical gate.
+This playbook defines a **7-agent team** that runs inside Claude Code. Each agent has a clearly bounded role. Together they run a disciplined pipeline from raw idea to committed code — with the human ideator in control at every critical gate.
 
 The playbook is **project-agnostic**: copy it to any project, fill in one `CLAUDE.md` file, and the team knows what to do.
 
@@ -187,7 +189,7 @@ Simplest path. No remote, no auth. Tasks live as markdown files under `tracker/`
 
 #### 1. Bootstrap a new project
 
-Run from the **repo root** (`dev-team/`), not from `agent-playbook/`:
+Run from the **repo root** (`dev-team-public/`), not from `agent-playbook/`:
 
 ```bash
 bash ./agent-playbook/scripts/init-project.sh /path/to/your-project quant-finance
@@ -196,9 +198,9 @@ bash ./agent-playbook/scripts/init-project.sh /path/to/your-project quant-financ
 
 Verify before moving on:
 
-```powershell
-Get-ChildItem -Recurse /path/to/your-project | Select-Object FullName
-# Expect: CLAUDE.md, .claude/, tracker/, _docs/
+```bash
+ls -A /path/to/your-project
+# Expect: .claude  .github  .worktreeinclude  CLAUDE.md  _docs  tracker
 ```
 
 #### 2. Fill in CLAUDE.md
@@ -419,13 +421,9 @@ auto-sources `.claude/project.env` at the start of every agent run.
 >
 > With the dev-team plugin, superpowers is a dependency: it is installed at the same time.
 
-**What every agent does at startup:**
+A SessionStart hook (`hooks/load_env.py`) loads `.claude/env.sh`, then `project.env`, into every Bash command: agents never source it themselves.
 
-```bash
-source .claude/env.sh   # toolchain (PYTEST, RUFF, …) + project.env
-```
-
-After that, in github-issues mode, agents address the GitHub board with
+In github-issues mode, agents address the GitHub board with
 `${GH_PROJECT_ID}`, `${GH_FIELD_PIPELINE}`, etc. — never with literal IDs.
 (File mode needs none of these.)
 
@@ -460,7 +458,7 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 
 | Layer | Where | What it does |
 |---|---|---|
-| **Tool lists** | `tools:` in each agent's frontmatter | The tester has no Edit/Write; the refactoring reviewer has no Edit. "Never fixes code" is a capability, not a request. |
+| **Tool lists** | `tools:` in each agent's frontmatter | The QA reviewer only has Read, Grep and Glob: "never fixes code" is a capability, not a request. Roles that need Write are held by the role guards below. |
 | **Role guard, shell** | `hooks/guard_bash.py`, declared once in `.claude/settings.json` | Runs before every Bash call. The role comes from `agent_type` (`tester` or `dev-team:tester`); your own session and other agents are left alone. Policy below. |
 | **Role guard, files** | `hooks/guard_write_scope.py` + `.claude/write-scopes.json` | What each role may write, with Write/Edit or through the shell. Adapt the JSON to the project; only a human can change it. |
 | **Code owners** | `.github/CODEOWNERS` (from `templates/CODEOWNERS.template`) | A suggestion: takes effect once the main branch requires code-owner review. |
@@ -547,6 +545,7 @@ agent-playbook/
 │   ├── project.env.template           ← Per-project GitHub-project IDs + skills path
 │   ├── PORTING.md.template            ← Per-project setup checklist
 │   ├── settings.json.template         ← Shared team permission policy (allow / ask / deny)
+│   ├── python-starter/                ← pyproject.toml and .gitignore for a new Python project
 │   └── qa-standards/
 │       ├── quant-finance.md
 │       ├── web-app.md
@@ -579,8 +578,10 @@ The **per-project** `.claude/` layout that Claude Code actually reads:
     │   ├── technical-writer.md
     │   ├── oncall-engineer.md
     │   └── refactoring-reviewer.md
-    ├── commands/                      ← Slash commands (/execute, etc.)
-    │   └── execute.md                 ← Deployed from skills/execute/SKILL.md
+    ├── skills/                        ← /execute and /verify
+    ├── rules/                         ← Coding standards, loaded by path
+    ├── scripts/                       ← run_headless.py, verify.py, batch.py, breaker.py…
+    ├── oracles.txt, write-scopes.json ← Read-only references; what each role may write
     ├── lib/tracker/                   ← Tracker abstraction (dispatcher + backends)
     ├── templates/                     ← Task and QA standards templates
     ├── env.sh                         ← Sourced by every agent; loads project.env,
@@ -593,8 +594,7 @@ The **per-project** `.claude/` layout that Claude Code actually reads:
     └── copilot-instructions.md
 ```
 
-> `commands/` is where Claude Code discovers custom `/` commands. Files placed in
-> `.claude/skills/` are **not** picked up — that path is the playbook's internal layout only.
+> Claude Code finds `/execute` and `/verify` in `.claude/skills/`. `.claude/commands/` is the older location: it still works, but a skill of the same name wins.
 
 ---
 

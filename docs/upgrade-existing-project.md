@@ -1,6 +1,6 @@
-# Mettre projet-prive à niveau
+# Mettre à niveau un projet existant
 
-À exécuter par toi, sur une branche. Ni ce guide ni le script n'ont touché à projet-prive, et je n'y ai pas eu accès : les étapes ont été répétées sur un projet généré avec la version du framework d'avant la refonte.
+Pour un projet qui utilise déjà une version plus ancienne de l'équipe. À faire sur une branche. Les étapes ont été répétées sur un projet généré avec la version d'avant la refonte. Pour un nouveau projet, voir [demarrer-un-projet.md](demarrer-un-projet.md).
 
 **À savoir avant de commencer :** relancer `init-project.sh` ne suffit pas. Il garde tous les fichiers existants, donc l'ancien `.claude/settings.json` ne déclarerait aucun des nouveaux hooks.
 
@@ -8,14 +8,14 @@
 Depuis le dossier du framework, sous Windows comme ailleurs :
 
 ```bash
-python agent-playbook/scripts/ioc_scan.py /chemin/vers/projet-prive
+python agent-playbook/scripts/ioc_scan.py /chemin/vers/mon-projet
 ```
 
 Un résultat HIGH se traite avant tout le reste. Voir `docs/security/shai-hulud.md`.
 
 ## 2. Voir ce qui changerait
 ```bash
-cd /chemin/vers/projet-prive
+cd /chemin/vers/mon-projet
 git switch -c chore/dev-team-upgrade
 python /chemin/vers/dev-team-public/agent-playbook/scripts/upgrade_project.py .
 ```

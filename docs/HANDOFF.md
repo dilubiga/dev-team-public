@@ -1,4 +1,4 @@
-# Passation : dev team, au 2026-12-24
+# Passation : dev team, au 2026-12-29
 
 À lire en premier dans une nouvelle session. Le détail et les preuves sont dans `docs/best-practices-rollout.md`.
 
@@ -12,13 +12,14 @@
 | Preuves par phase | `docs/demos/phase2.md` à `phase7.md` |
 | Comparatif haiku / sonnet / opus | `docs/model-swap-bench.md` |
 | Sécurité, liste d'actions | `docs/security/shai-hulud.md` |
-| Mise à niveau de projet-prive | `docs/projet-prive-migration.md` |
+| Démarrer un nouveau projet, pas à pas | `docs/demarrer-un-projet.md` |
+| Mise à niveau d'un projet existant | `docs/upgrade-existing-project.md` |
 
 ## Prochaines étapes, dans l'ordre
 1. ~~**Windows, phase 4**~~ : fait le 2026-12-24, 13/13 avec Claude Code 2.1.357.
 2. ~~**Windows, phases 3, 5, 6 et 7**~~ : fait le 2026-12-24.
 3. ~~**PR #5**~~ : fusionnée le 2026-12-24.
-4. **projet-prive, mise à niveau** : en cours, faite par le propriétaire sur une branche locale de ce projet privé. Les détails ne vont pas dans ce dépôt public : demander l'état au propriétaire.
+4. **Mise à niveau d'un projet privé** : en cours, faite par le propriétaire sur une branche locale de ce projet. Les détails ne vont pas dans ce dépôt public : demander l'état au propriétaire.
 5. **Lancement des agents (issue #7)** : `/execute` passe par `run_headless.py --agent <rôle>`. Le chemin `.claude/agents/X.md` était refusé par Claude Code. Reste à valider avec de vrais agents (issue #12).
 6. **Limites par rôle (issue #8)** : les gardes sont déclarées une seule fois dans `settings.json` et lisent `agent_type`. Ce que chaque rôle peut écrire est dans `.claude/write-scopes.json`. On-call ne modifie toujours pas `.github/workflows/` : il donne le patch à un humain.
 7. **Preuve à chaque relais (issue #9)** : `run_headless.py` refuse (code 5) un `SWE COMPLETE` ou un `QA PASS` sans test vert sur le code final. Le hook `evidence_log.py` note chaque run de pytest, rouge compris (`PostToolUseFailure`). `/execute` bloque alors le ticket.
@@ -72,7 +73,9 @@
 18. **Installation depuis GitHub** : 2026-12-28, issue nº 14, Linux, `claude plugin install` (2.1.358).
     - superpowers 7.0.2 s'installe tout seul, si la marketplace `claude-plugins-official` est connue. Claude Code ne l'ajoute qu'à sa première ouverture dans un terminal : le README l'ajoute donc d'abord. La nommer dans `enabledPlugins` du projet n'a pas suffi.
     - Les hooks appelaient `python`, absent d'Ubuntu, Debian et macOS : les gardes refusaient alors toute commande. Ils prennent maintenant `python`, sinon `python3`. Un projet en mode copie doit reprendre ces lignes dans son `settings.json`.
-19. **Reste à faire, par issue** (au 2026-12-28) :
+19. **Audit du dépôt public** : 2026-12-29. Aucun secret ni chemin personnel dans les fichiers ou dans tout l'historique. Ajoutés : `README.md` à la racine, guide débutant testé sur un projet vide, `.claude/settings.json` partagé. Noms de projets privés retirés des fichiers; ils restent dans l'historique et dans d'anciennes PR.
+    - Licence MIT, choisie par le propriétaire.
+20. **Reste à faire, par issue** (au 2026-12-29) :
     - nº 12 et 13, Windows : dans PowerShell, `git switch test/roles-on-windows`, puis `python agent-playbook/scripts/demos/phase12.py` (environ 0,05 $, plafond 0,70 $). Relire `docs/demos/phase12.md` avant de le committer. Cette branche est partie d'un `main` plus ancien. Vérifier aussi si Claude Code propose un outil PowerShell : les gardes ne regardent que Bash.
     - nº 13 : après le pilote Windows, version 1.0.0 et son étiquette.
     - nº 14 : mettre à jour un plugin déjà installé, puis lancer un vrai agent avec cette copie.
@@ -97,7 +100,7 @@
 ## Règles à garder
 - Hooks en Python uniquement. Si la doc officielle contredit une consigne, la doc gagne et l'écart est signalé.
 - Ne rien supprimer, ne pas réécrire l'historique git.
-- Ne pas toucher à projet-prive : guide ou patch à relire seulement.
+- Ne pas toucher aux projets privés du propriétaire, ni écrire leur nom ici : guide ou patch à relire seulement.
 - PR et fusion uniquement sur demande explicite. Un manifeste de golden n'est accepté que par un humain.
 - Runs payants : `--max-budget-usd` sur chaque appel. Environ 2,85 $ sur les 5 $ des phases 7 et 8 ont été dépensés.
 - Snowflake, prévu plus tard : SQL simple, Python/Snowpark possible, jamais d'agent en production.

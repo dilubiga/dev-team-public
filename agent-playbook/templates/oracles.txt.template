@@ -4,5 +4,5 @@
 # git checkout/restore ...) and by deny Edit/Write rules in .claude/settings.json.
 # Keep both in sync: add a glob here AND as an Edit(...) deny there (it covers Write too).
 # To change an oracle, a human edits it outside the agent session, then records the
-# new hashes: python .claude/scripts/verify.py --write-manifest
+# new hashes: `verify.py --write-manifest`, run by a human
 tests/golden/**

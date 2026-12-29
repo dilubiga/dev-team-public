@@ -37,6 +37,7 @@ LOG = logging.getLogger("upgrade_project")
 OWNED = frozenset({"CLAUDE.md", ".claude/project.env", ".claude/oracles.txt", ".claude/write-scopes.json",
                    ".github/CODEOWNERS"})
 SETTINGS = ".claude/settings.json"
+ENV = ".claude/env.sh"
 OBSOLETE = {".claude/hooks/guard-bash.sh": "replaced by guard_bash.py",
             ".claude/commands/execute.md": "replaced by .claude/skills/execute/SKILL.md, which wins"}
 
@@ -77,10 +78,11 @@ def make_plan(project: Path, reference: Path, blobs: frozenset[str]) -> Plan:
         elif content(target) != content(source):
             safe = name not in OWNED and blob_id(content(target)) in blobs
             (replace if safe else review).append(name)
-    if SETTINGS in review:
+    if SETTINGS in review or ENV in review:
         # The role guards moved from the agents' frontmatter to settings.json. Replacing the agents
-        # before the settings are merged would leave the roles without any guard.
-        held = [n for n in replace if n.startswith(".claude/agents/")]
+        # before the settings are merged would leave the roles without any guard. They also call `dev_team`,
+        # which comes from env.sh and needs its allow rule.
+        held = [n for n in replace if n.startswith((".claude/agents/", ".claude/skills/"))]
         replace = [n for n in replace if n not in held]
         review = sorted(review + held)
     obsolete = [n for n in OBSOLETE if (project / n).is_file()]

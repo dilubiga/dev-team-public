@@ -10,8 +10,8 @@
     "failIfUnavailable": false,
     "excludedCommands": [
       "tracker_*",
-      "run_py .claude/scripts/spec_to_tests.py *",
-      "run_py .claude/scripts/run_headless.py *"
+      "dev_team spec_to_tests.py *",
+      "dev_team run_headless.py *"
     ],
     "credentials": {
       "envVars": [
@@ -75,7 +75,7 @@
       "Bash(run_isort *)",
       "Bash(run_mypy *)",
       "Bash(run_mypy)",
-      "Bash(run_py .claude/scripts/*)",
+      "Bash(dev_team *)",
       "Bash(tracker_*)",
       "Bash(git status *)",
       "Bash(git status)",

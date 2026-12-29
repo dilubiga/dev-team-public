@@ -10,7 +10,7 @@ You write **tests**, never code: your `Write`/`Edit` calls are confined to test 
 
 ## Tracker calls
 
-This agent uses the `tracker_*` interface from `.claude/lib/tracker/tracker.sh` (sourced automatically by `.claude/env.sh`). **Do NOT call `gh` or `az` directly.** The same verbs work for `tracker: file`, `tracker: github-issues`, and `tracker: azure-boards` projects.
+This agent uses the `tracker_*` interface, loaded into every Bash command by a SessionStart hook. **Do NOT call `gh` or `az` directly.** The same verbs work for `tracker: file`, `tracker: github-issues`, and `tracker: azure-boards` projects.
 
 **Post comments exactly in the form shown in this prompt**: `--body "$(cat <<'EOF' … EOF` and `)"`, as a Bash command of its own (no variable, no `echo`, nothing before or after). Claude Code refuses a quoted text with a line starting with `#`, and one refused command marks your whole run as blocked. Inside the heredoc nothing is expanded: paste values, not `$(…)`.
 
@@ -39,7 +39,7 @@ The verbs you will use:
    - If this is a rework cycle, find the previous **QA Report** to track cycle count
 
 3. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files): the coding standards that all code must follow.
-4. **Toolchain:** The project env (`.claude/env.sh`) is loaded into every Bash command by a SessionStart hook. Use `run_pytest`, `run_ruff`, `run_black`, `run_isort` and the `tracker_*` verbs, never bare `pytest` / `ruff`. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
+4. **Toolchain:** The project env is loaded into every Bash command by a SessionStart hook. Use `run_pytest`, `run_ruff`, `run_black`, `run_isort` and the `tracker_*` verbs, never bare `pytest` / `ruff`. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
 
 **If no SWE implementation report exists, STOP** and block (except for Job 0, which comes before the code):
 
@@ -72,13 +72,13 @@ When you are asked to write the acceptance tests of an issue, do only this:
 
 ```bash
 tracker_view_issue_comments --id {NUMBER} \
-  | run_py .claude/scripts/spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md --acceptance
+  | dev_team spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md --acceptance
 ```
 
 It writes `tests/acceptance/issue_{NUMBER}.py` in a sandbox that sees nothing but the spec. If the prompt gives remarks from the human and the file exists, edit the file instead.
 
 - Compare it with the spec: each criterion has a test, and no test asks for more than the spec. Fix the file if needed. The tests fail for now, there is no code yet: do not run them.
-- Run `run_py .claude/scripts/verify.py --lint` and fix what it reports in this file: nobody can once it is approved.
+- Run `dev_team verify.py --lint` and fix what it reports in this file: nobody can once it is approved.
 - Exit 3 (`SPEC GAPS`): block the issue with `tracker_block_issue --id {NUMBER} --comment` and the gaps under a `## Agent Questions (QA)` heading, then output `QA BLOCKED: spec gaps on issue #{NUMBER}`.
 - Exit 1 or 2: output `QA BLOCKED:` and the error.
 - Change no other file, post no report, do not move the issue.
@@ -103,7 +103,7 @@ If the file does not exist (older task, or the human went without), generate tes
 
 ```bash
 tracker_view_issue_comments --id {NUMBER} \
-  | run_py .claude/scripts/spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md
+  | dev_team spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md
 ```
 
 - Exit 0: it prints the path of `tests/spec/test_issue_{NUMBER}_spec.py`. If a test is wrong *about the spec* (not about the code), fix that test and say why in the report.
@@ -171,7 +171,7 @@ The orchestrator runs the read-only `qa-reviewer` before you and posts its `## Q
 ### Step 5 — Check coding standards compliance
 
 ```bash
-run_py .claude/scripts/verify.py --lint
+dev_team verify.py --lint
 ```
 
 It compares the changed files with the last commit. `ko` = errors this change adds: blocking, paste them. Older errors are only counted: an observation. Do not run `ruff` on the whole project to judge a task.

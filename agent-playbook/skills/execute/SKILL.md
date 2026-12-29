@@ -7,7 +7,7 @@ description: Runs the full PM→SWE→QA review→Tester→PM→TechWriter pipel
 
 You are the **orchestrator**. Your job is to drive the development pipeline from backlog to committed code. You coordinate agents — you do not write code, review specs, or make acceptance decisions yourself.
 
-This skill is **backend-agnostic**: every issue / work-item operation goes through the `tracker_*` verbs from `.claude/lib/tracker/tracker.sh`. The dispatcher routes to the file / GitHub / Azure backend based on `${TRACKER_BACKEND}`, derived from the `tracker:` line in `CLAUDE.md`. **Never call `gh` or `az` directly.**
+This skill is **backend-agnostic**: every issue / work-item operation goes through the `tracker_*` verbs. The dispatcher routes to the file / GitHub / Azure backend based on `${TRACKER_BACKEND}`, derived from the `tracker:` line in `CLAUDE.md`. **Never call `gh` or `az` directly.**
 
 Announce at start: `Running the /execute pipeline (backend: ${TRACKER_BACKEND}).`
 
@@ -24,25 +24,20 @@ Before starting, verify:
    - `## QA Standards` section is present
    - the superpowers skills directory resolves (`env.sh` exports `SUPERPOWERS_SKILLS_DIR`)
 
-2. **Read `_docs/PROCESS.md`** (or `.claude/PROCESS.md`) — this governs your behavior. If it conflicts with anything in this skill, `PROCESS.md` wins.
+2. **Read `_docs/PROCESS.md`**, or `${CLAUDE_PLUGIN_ROOT}/process/PROCESS.md` if the project has none — this governs your behavior. If it conflicts with anything in this skill, `PROCESS.md` wins.
 
-3. **Verify agent files exist:**
-   ```bash
-   ls .claude/agents/
-   # Expected: product-manager.md, software-engineer.md, tester.md, qa-reviewer.md,
-   #           oncall-engineer.md, technical-writer.md, refactoring-reviewer.md
-   ```
+3. **The agents** come from the dev-team plugin, or from `.claude/agents/`. `run_headless.py` finds them; when a role is missing it says so and nothing runs.
 
 4. **Verify the toolchain and the tracker backend:**
    ```bash
    team_preflight
    ```
 
-   It must print `Toolchain OK`. If it prints `EXECUTE BLOCKED`, relay the message and stop. If it says `command not found`, the SessionStart hook did not load `.claude/env.sh`: the folder is not trusted yet, or `.claude/settings.json` predates `load_env.py`. Tell the user and stop.
+   It must print `Toolchain OK`. If it prints `EXECUTE BLOCKED`, relay the message and stop. If it says `command not found`, the SessionStart hook did not load the project env: the folder is not trusted yet, the project was never set up (`/dev-team:init`), or an old `.claude/settings.json` predates `load_env.py`. Tell the user and stop.
 
 5. **Never prefix commands with `source .claude/env.sh &&`.** The hook loads it into every Bash command, for you and for the agents you spawn. **Do not skip step 4**: a green preflight is the single source of truth that tests can actually be executed this session.
 
-6. **Check the starting point.** If `git status --porcelain` is empty, run `run_py .claude/scripts/verify.py`. On `KO`, stop before launching anyone: print `EXECUTE BLOCKED: the project is already red`, with the reasons. QA would blame the next task for them. If there are changes in progress, skip this step.
+6. **Check the starting point.** If `git status --porcelain` is empty, run `dev_team verify.py`. On `KO`, stop before launching anyone: print `EXECUTE BLOCKED: the project is already red`, with the reasons. QA would blame the next task for them. If there are changes in progress, skip this step.
 
 7. **Scan the backlog:**
    ```bash
@@ -117,7 +112,7 @@ Process issues sequentially within a batch (not in parallel).
 **A question from the SWE or QA** (exit 3, the only reason is `the answer says …`, and the issue has a new `## Agent Questions` comment). Ask the PM before the human, **once** per launch of the role:
 
 ```bash
-run_py .claude/scripts/run_headless.py --agent product-manager --label issue-{NUMBER} \
+dev_team run_headless.py --agent product-manager --label issue-{NUMBER} \
   "Answer the blocked agent on issue #{NUMBER}"
 ```
 
@@ -155,11 +150,11 @@ Lines starting with `to check:` are not refusals: checks the agent disabled (`no
 Route back to SWE:
 
 ```bash
-run_py .claude/scripts/worktree_handoff.py path --issue {NUMBER}   # prints the patch path, or nothing
+dev_team worktree_handoff.py path --issue {NUMBER}   # prints the patch path, or nothing
 ```
 
 ```bash
-run_py .claude/scripts/run_headless.py --agent software-engineer --label issue-{NUMBER} \
+dev_team run_headless.py --agent software-engineer --label issue-{NUMBER} \
   "Fix rework on issue #{NUMBER}. Read the latest QA Report or PM Rejection comment for specific failures. Handoff patch: <the path printed above, or none>"
 ```
 
@@ -183,7 +178,7 @@ Skip this issue and continue to the next.
 Otherwise spawn the PM agent:
 
 ```bash
-run_py .claude/scripts/run_headless.py --agent product-manager --label issue-{NUMBER} \
+dev_team run_headless.py --agent product-manager --label issue-{NUMBER} \
   "Groom issue #{NUMBER}"
 ```
 
@@ -196,13 +191,13 @@ After the PM runs:
 **First, the acceptance tests.** QA writes them from the spec, before any code, and the human approves them:
 
 ```bash
-run_py .claude/scripts/acceptance.py check --issue {NUMBER}
+dev_team acceptance.py check --issue {NUMBER}
 ```
 
 - **Exit 0** (approved): launch the SWE.
 - **Exit 3** (not written): launch QA, then check again.
   ```bash
-  run_py .claude/scripts/run_headless.py --agent tester --label issue-{NUMBER} \
+  dev_team run_headless.py --agent tester --label issue-{NUMBER} \
     "Job 0: write the acceptance tests of issue #{NUMBER}"
   ```
 - **Exit 4** (waiting for a human): show the whole file next to the acceptance criteria, and ask:
@@ -224,7 +219,7 @@ Never approve for the human, and never edit these tests yourself.
 **Then the SWE:**
 
 ```bash
-run_py .claude/scripts/run_headless.py --agent software-engineer --label issue-{NUMBER} \
+dev_team run_headless.py --agent software-engineer --label issue-{NUMBER} \
   "Implement issue #{NUMBER}"
 ```
 
@@ -238,7 +233,7 @@ After SWE runs:
 The software-engineer declares `isolation: worktree`. That setting is for subagents started by the Agent tool. Launched from here (`--agent`), the role works directly in this checkout: seen with Claude Code 2.1.358. Do not launch two roles that write at the same time, and do not edit files while one runs. Its report says where it worked. Read the `Worktree:` line of its latest Implementation Report and bring the changes back (they stay uncommitted, as before):
 
 ```bash
-run_py .claude/scripts/worktree_handoff.py collect --issue {NUMBER} --worktree "<Worktree: path>"
+dev_team worktree_handoff.py collect --issue {NUMBER} --worktree "<Worktree: path>"
 ```
 
 - It prints a JSON summary (files, patch path) and removes the worktree. If the path is this checkout (isolation did not apply), it does nothing.
@@ -250,11 +245,11 @@ run_py .claude/scripts/worktree_handoff.py collect --issue {NUMBER} --worktree "
 First the read-only review (haiku, cheap). The reviewer cannot run commands, so give it the diff as a file and the spec in the prompt, then post its answer yourself:
 
 ```bash
-run_py .claude/scripts/worktree_handoff.py review --issue {NUMBER}
+dev_team worktree_handoff.py review --issue {NUMBER}
 ```
 
 ```bash
-run_py .claude/scripts/run_headless.py --agent qa-reviewer --label issue-{NUMBER} \
+dev_team run_headless.py --agent qa-reviewer --label issue-{NUMBER} \
   "Review issue #{NUMBER}. Diff: .claude/review/issue-{NUMBER}.diff. Changed files and spec: <paste the Groomed Specification and the Files Changed table>"
 ```
 
@@ -267,7 +262,7 @@ tracker_comment_issue --id {NUMBER} --body "<the reviewer's final message, verba
 (`review` writes the diff, new files included; nothing is staged.) Then the tester, who writes tests from the spec alone, settles each review finding with a test, and gives the verdict:
 
 ```bash
-run_py .claude/scripts/run_headless.py --agent tester --label issue-{NUMBER} \
+dev_team run_headless.py --agent tester --label issue-{NUMBER} \
   "Test issue #{NUMBER}"
 ```
 
@@ -286,7 +281,7 @@ After QA runs:
 #### 2e — PM Acceptance Review (if issue has `ready-for-acceptance`)
 
 ```bash
-run_py .claude/scripts/run_headless.py --agent product-manager --label issue-{NUMBER} \
+dev_team run_headless.py --agent product-manager --label issue-{NUMBER} \
   "Acceptance review for issue #{NUMBER}"
 ```
 
@@ -303,7 +298,7 @@ After PM runs:
 #### 2f — Technical Writer Documentation (if issue has `ready-for-docs`)
 
 ```bash
-run_py .claude/scripts/run_headless.py --agent technical-writer --label issue-{NUMBER} \
+dev_team run_headless.py --agent technical-writer --label issue-{NUMBER} \
   "Write documentation for issue #{NUMBER}"
 ```
 
@@ -316,8 +311,8 @@ After the tech-writer runs:
 **First, add the acceptance tests to the suite, then run the deterministic check:**
 
 ```bash
-run_py .claude/scripts/acceptance.py finish --issue {NUMBER}   # issue_N.py becomes test_issue_N.py
-run_py .claude/scripts/verify.py
+dev_team acceptance.py finish --issue {NUMBER}   # issue_N.py becomes test_issue_N.py
+dev_team verify.py
 ```
 
 If the verdict is `KO`, do not offer the commit. A `ruff`, `mypy` or `pytest` reason goes back to rework (step 2a) with the reasons quoted. A `golden` reason stops the pipeline: print `EXECUTE BLOCKED: oracle changed`, list the files, and leave the decision to the human. Older lint errors do not block: `verify.py` only counts the errors this change adds. Repeat any `skipped` entry above the diff.
@@ -346,7 +341,7 @@ git commit -m "[ISSUE-{NUMBER}] brief description"
 Then drop the issue's handoff patch and review diff, and close the issue:
 
 ```bash
-run_py .claude/scripts/worktree_handoff.py clean --issue {NUMBER}
+dev_team worktree_handoff.py clean --issue {NUMBER}
 tracker_close_issue --id {NUMBER} --comment "Implemented, documented, and committed."
 ```
 

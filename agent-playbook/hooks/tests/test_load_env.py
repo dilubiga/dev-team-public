@@ -1,4 +1,4 @@
-"""load_env.py (SessionStart): env.sh reaches every Bash command, once, and never blocks."""
+"""load_env.py (SessionStart), copied into a project (test_plugin.py has the plugin): env.sh reaches every Bash command, once, and never blocks."""
 
 from __future__ import annotations
 
@@ -14,11 +14,15 @@ PAYLOAD = (Path(__file__).parent / "payloads" / "SessionStart.json").read_text(e
 
 
 def run(project: Path, env_file: Path | None) -> subprocess.CompletedProcess[str]:
+    hooks = project / ".claude" / "hooks"
+    hooks.mkdir(parents=True, exist_ok=True)
+    for name in ("load_env.py", "_hooklib.py"):
+        shutil.copy(HOOK.parent / name, hooks)
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_ENV_FILE"}
     env["CLAUDE_PROJECT_DIR"] = str(project)
     if env_file is not None:
         env["CLAUDE_ENV_FILE"] = str(env_file)
-    return subprocess.run([sys.executable, str(HOOK)], input=PAYLOAD, capture_output=True, text=True, env=env, check=False)
+    return subprocess.run([sys.executable, str(hooks / HOOK.name)], input=PAYLOAD, capture_output=True, text=True, env=env, check=False)
 
 
 def project(tmp_path: Path) -> Path:

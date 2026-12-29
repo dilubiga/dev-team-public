@@ -8,12 +8,12 @@ applyTo: '**'
 
 # General Rules (every session)
 
-## Toolchain: `.claude/env.sh` (REQUIRED)
+## Toolchain: `env.sh` (REQUIRED)
 
-`.claude/env.sh` resolves the Python toolchain the same way on every host (notably Git Bash on Windows, where `pytest` and `ruff` are often not on PATH) and defines the `tracker_*` verbs.
+`env.sh`, from the dev-team plugin or copied to `.claude/env.sh`, resolves the Python toolchain the same way on every host (notably Git Bash on Windows, where `pytest` and `ruff` are often not on PATH) and defines the `tracker_*` verbs.
 
 - **Claude Code**: a SessionStart hook loads it into every Bash command. Call the functions plainly. Never write `source .claude/env.sh && …`: Claude Code can't approve that form from an allow rule.
-- **Copilot or your own terminal**: run `source .claude/env.sh` once per shell first.
+- **Copilot or your own terminal** (projects with the copied file): run `source .claude/env.sh` once per shell first.
 
 Use these functions, never the bare binary name:
 
@@ -24,6 +24,7 @@ Use these functions, never the bare binary name:
 | `run_black` / `run_isort` | Formatting, import sorting: `run_black --check .` |
 | `run_mypy` | Type checks, when the project configures mypy |
 | `run_py` | Any direct Python invocation |
+| `dev_team` | The team's own scripts, by name: `dev_team verify.py --lint` |
 | `check_toolchain` | Non-zero if pytest, ruff, black or isort is missing |
 
 (`${PY}`, `${PYTEST}`, `${RUFF}`, `${BLACK}`, `${ISORT}`, `${MYPY}` and `${PIP}` still exist for shell scripts.)

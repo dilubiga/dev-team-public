@@ -7,9 +7,9 @@
 Approved = committed. No role that writes code or tests may commit, and
 handoff_gate.py refuses a run that changed an acceptance test.
 
-    run_py .claude/scripts/acceptance.py check --issue 7
+    dev_team acceptance.py check --issue 7
         0 approved, 3 not written yet, 4 waiting for a human (new, or changed since the approval)
-    run_py .claude/scripts/acceptance.py finish --issue 7
+    dev_team acceptance.py finish --issue 7
         before the final commit: gives the file its test_ name
 
 Run them by path: run_pytest tests/acceptance/issue_7.py

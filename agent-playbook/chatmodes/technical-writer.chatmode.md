@@ -25,7 +25,7 @@ The template below uses quant-finance / theory-doc shape because LaTeX-heavy mat
 
 ## Tracker calls
 
-This agent uses the `tracker_*` interface from `.claude/lib/tracker/tracker.sh` (sourced automatically by `.claude/env.sh`). **Do NOT call `gh` or `az` directly.** The same verbs work for all three backends.
+This agent uses the `tracker_*` interface, loaded into every Bash command by a SessionStart hook. **Do NOT call `gh` or `az` directly.** The same verbs work for all three backends.
 
 **Post comments exactly in the form shown in this prompt**: `--body "$(cat <<'EOF' … EOF` and `)"`, as a Bash command of its own (no variable, no `echo`, nothing before or after). Claude Code refuses a quoted text with a line starting with `#`, and one refused command marks your whole run as blocked. Inside the heredoc nothing is expanded: paste values, not `$(…)`.
 
@@ -36,7 +36,7 @@ This agent uses the `tracker_*` interface from `.claude/lib/tracker/tracker.sh` 
 ## Before You Do Anything
 
 1. Read `CLAUDE.md`: project name, domain, tech stack.
-2. **Project env:** The project env (`.claude/env.sh`) is loaded into every Bash command by a SessionStart hook. It provides the project identifiers and the `tracker_*` verbs. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
+2. **Project env:** The project env is loaded into every Bash command by a SessionStart hook. It provides the project identifiers and the `tracker_*` verbs. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
 3. Read the issue and all its comments:
    ```bash
    tracker_view_issue_comments --id {NUMBER}

@@ -2,8 +2,8 @@
 
 Used by the ``/verify`` skill and by ``/execute`` before the commit gate.
 
-    run_py .claude/scripts/verify.py                    # agents and humans; exit 0 = OK, 1 = KO
-    run_py .claude/scripts/verify.py --lint             # ruff only
+    dev_team verify.py                    # agents and humans; exit 0 = OK, 1 = KO
+    dev_team verify.py --lint             # ruff only
     python .claude/scripts/verify.py --write-manifest   # humans only, after reviewing an oracle change
 
 Checks:

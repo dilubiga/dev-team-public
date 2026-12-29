@@ -38,7 +38,7 @@ def test_the_scan_itself(line: str, bad: bool) -> None:
 def test_execute_goes_through_the_wrapper_with_known_roles() -> None:
     text = (PLAYBOOK / "skills" / "execute" / "SKILL.md").read_text(encoding="utf-8")
     assert not re.search(r"^claude ", text, re.MULTILINE)
-    launched = re.findall(r"^run_py \.claude/scripts/run_headless\.py --agent (\S+)", text, re.MULTILINE)
+    launched = re.findall(r"^dev_team run_headless\.py --agent (\S+)", text, re.MULTILINE)
     assert set(launched) == {"product-manager", "software-engineer", "qa-reviewer", "tester", "technical-writer"}
 
 
@@ -57,6 +57,7 @@ def configs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[RunConfig]:
     agents.mkdir(parents=True)
     (agents / "tester.md").write_text("---\nname: tester\nmodel: sonnet\n---\nmodel: opus\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(run_headless, "IS_PLUGIN", False)  # as copied in a project; test_plugin.py has the plugin
     seen: list[RunConfig] = []
 
     def fake_run(_prompt: str, cfg: RunConfig, _cwd: Path, _log: Path) -> tuple[RunRecord, str]:

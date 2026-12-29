@@ -1,0 +1,14 @@
+{
+  "name": "dev-team-public",
+  "owner": {
+    "name": "dev-team-public"
+  },
+  "description": "A multi-agent development team for Claude Code",
+  "plugins": [
+    {
+      "name": "dev-team",
+      "source": "./agent-playbook",
+      "description": "PM, engineer, tester, reviewers, writer and on-call: a gated pipeline from backlog to commit"
+    }
+  ]
+}

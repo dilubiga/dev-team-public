@@ -72,6 +72,29 @@ def test_the_plugin_declares_the_same_hooks_as_the_template() -> None:
     assert json.loads(text.replace("${CLAUDE_PLUGIN_ROOT}/hooks/", "$CLAUDE_PROJECT_DIR/.claude/hooks/"))["hooks"] == TEMPLATE["hooks"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="needs symlinks; Windows has `python`")
+def test_hooks_run_where_python_is_only_called_python3(project: Path, tmp_path: Path) -> None:
+    """Ubuntu, Debian and macOS have no `python`: a guard that cannot start would refuse every command."""
+    config = json.loads((PLAYBOOK / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    guards = [h["command"] for group in config["PreToolUse"] for h in group["hooks"]]
+    payload = {"cwd": str(project), "tool_name": "Bash", "tool_input": {"command": "ls"}}
+
+    def run(command: str, path: Path) -> int:
+        return subprocess.run([shutil.which(find_bash()), "-c", command], input=json.dumps(payload), capture_output=True, text=True, check=False,
+                              env={"PATH": str(path), "HOME": str(tmp_path), "CLAUDE_PLUGIN_ROOT": str(PLAYBOOK),
+                                   "CLAUDE_PROJECT_DIR": str(project)}).returncode
+
+    only_python3, nothing = tmp_path / "bin", tmp_path / "empty"
+    only_python3.mkdir()
+    nothing.mkdir()
+    (only_python3 / "python3").symlink_to(sys.executable)
+    assert len(guards) == 3
+    assert [run(c, only_python3) for c in guards] == [0, 0, 0]
+    assert [run(c, nothing) for c in guards] == [2, 2, 2]  # still closed when Python is missing
+    commands = [h["command"] for groups in config.values() for group in groups for h in group["hooks"]]
+    assert all(c.startswith('"$(command -v python || command -v python3)" ') for c in commands)
+
+
 def test_every_skill_an_agent_loads_is_allowed_and_the_agent_has_the_tool() -> None:
     used = set()
     for agent in (PLAYBOOK / "agents").glob("*.md"):

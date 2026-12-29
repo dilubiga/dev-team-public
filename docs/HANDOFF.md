@@ -69,10 +69,18 @@
     - Un seul refus arrêtait le ticket, même quand le travail était fini : 2 fois sur 9 runs. Corrigé : une commande shell refusée devient une ligne « to check » si le rôle a fini et que ses preuves tiennent. Une modification refusée, un push, une suppression, une installation ou un changement d'état du ticket arrêtent toujours.
     - Le relecteur, lancé avec `$(cat <<EOF …)`, restait dans la sandbox et le lanceur ne pouvait pas écrire son verrou. Corrigé : le ticket arrive par un pipe (`--with-stdin`). Pas encore rejoué avec un vrai agent.
     - `execute_trial.py refresh` met à jour l'équipe du projet d'essai sans toucher au ticket ni au budget.
+18. **Installation depuis GitHub** : 2026-12-28, issue nº 14, Linux, `claude plugin install` (2.1.358).
+    - superpowers 7.0.2 s'installe tout seul, si la marketplace `claude-plugins-official` est connue. Claude Code ne l'ajoute qu'à sa première ouverture dans un terminal : le README l'ajoute donc d'abord. La nommer dans `enabledPlugins` du projet n'a pas suffi.
+    - Les hooks appelaient `python`, absent d'Ubuntu, Debian et macOS : les gardes refusaient alors toute commande. Ils prennent maintenant `python`, sinon `python3`. Un projet en mode copie doit reprendre ces lignes dans son `settings.json`.
+19. **Reste à faire, par issue** (au 2026-12-28) :
+    - nº 12 et 13, Windows : dans PowerShell, `git switch test/roles-on-windows`, puis `python agent-playbook/scripts/demos/phase12.py` (environ 0,05 $, plafond 0,70 $). Relire `docs/demos/phase12.md` avant de le committer. Cette branche est partie d'un `main` plus ancien. Vérifier aussi si Claude Code propose un outil PowerShell : les gardes ne regardent que Bash.
+    - nº 13 : après le pilote Windows, version 1.0.0 et son étiquette.
+    - nº 14 : mettre à jour un plugin déjà installé, puis lancer un vrai agent avec cette copie.
+    - nº 15 : un lot de plusieurs tâches avec de vrais agents.
+    - nº 16 : l'essai Azure, et un ticket `/execute` complet en suivi GitHub.
 
 ## Pas vérifié
-- Le plugin installé depuis GitHub (`/plugin install`) et sa mise à jour : seul `--plugin-dir` a été essayé.
-- L'installation automatique de superpowers comme dépendance : essayé avec deux `--plugin-dir` et la version 7.1.0.
+- La mise à jour du plugin installé depuis GitHub, et un agent réel lancé avec cette copie.
 - `/execute` avec plusieurs tâches et de vrais agents : tests automatiques avec un faux Claude seulement.
 - L'appel d'une compétence par un agent dans le mode copie : même outil, non essayé.
 - La migration d'un vrai projet : tests sur des projets créés pour l'occasion.
@@ -83,7 +91,7 @@
 - La liste des commandes refusées qui arrêtent encore un ticket (`SENSITIVE` dans `run_headless.py`) : écrite à partir de deux cas réels.
 - Ce que reçoit le hook pour un test lancé en arrière-plan (la doc ne le dit pas; le relais est alors refusé).
 - Une vraie bascule automatique de modèle.
-- Les trackers GitHub et Azure contre un vrai tableau : faux `gh` et `az` seulement. Essai prévu par le propriétaire avec `scripts/tracker-trial.sh`. À regarder sur Azure : les retours à la ligne et les `<...>` d'un texte, car ses champs sont en HTML.
+- Le tracker Azure contre un vrai tableau : faux `az` seulement. GitHub a été essayé pour de vrai (étape 14). À regarder sur Azure : les retours à la ligne et les `<...>` d'un texte, car ses champs sont en HTML.
 - Le banc de modèles sature (27/27) : il compare les coûts, pas la qualité.
 
 ## Règles à garder

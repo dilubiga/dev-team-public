@@ -28,6 +28,7 @@ if [[ -f .claude/env.sh ]]; then
 elif [[ -f .claude/project.env ]]; then
     # Plugin layout: the project keeps only its settings.
     DEV_TEAM_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    # shellcheck disable=SC2034  # read by env.sh.template
     DEV_TEAM_PROJECT="$PWD"
     # shellcheck disable=SC1091
     source "${DEV_TEAM_ROOT}/templates/env.sh.template" || exit 2

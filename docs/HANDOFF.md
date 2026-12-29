@@ -44,7 +44,12 @@
     - `task_worktrees.py integrate` fusionne la tâche avec les autres, lance `verify.py`, puis avance le checkout principal. En cas de conflit ou de test rouge, rien ne bouge.
     - `execute_budget_usd` (40 par défaut) plafonne tout un `/execute`, même en séquence. Chaque run réserve son propre plafond avant de partir.
     - Essayé avec Haiku : la sandbox garde `.git/worktrees` en lecture seule. Les écritures git passent donc par `task_worktrees.py`, seul autorisé à en sortir. Un agent dans le worktree d'une tâche ne peut pas écrire dans le checkout principal.
-14. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+14. **Tracker, commandes réelles** : 2026-12-28, issue nº 16, partie faisable sans compte.
+    - Comparé au vrai `gh` 2.45 et à la source de l'extension Azure. Ne marchaient jamais : débloquer (GitHub), et toute lecture ou modification d'un ticket (Azure). Les faux `gh` et `az` des tests acceptaient n'importe quelle option; les nouveaux (`fake_boards.py`) refusent ce que les vrais refusent.
+    - Corrigé aussi : liste coupée à 30 tickets (GitHub), ticket bloqué encore dans sa file (fichiers et GitHub), priorité toujours « medium » (fichiers), colonne du tableau vide à la création (GitHub).
+    - `scripts/tracker-trial.sh` fait passer un ticket de test par tous les états, sur le tracker configuré, et relit chaque étape.
+    - `make coverage-tracker` mesure les lignes exécutées par les tests, minimum 80 %.
+15. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
 - Le plugin installé depuis GitHub (`/plugin install`) et sa mise à jour : seul `--plugin-dir` a été essayé.
@@ -59,7 +64,7 @@
 - Les refus de permission dans un run sans humain : un seul refus donne le code 3 et arrête le ticket.
 - Ce que reçoit le hook pour un test lancé en arrière-plan (la doc ne le dit pas; le relais est alors refusé).
 - Une vraie bascule automatique de modèle.
-- Le tracker GitHub contre un vrai tableau : tests avec un faux `gh` seulement. Essai prévu par le propriétaire : lister, afficher, créer, déplacer puis fermer un ticket de test.
+- Les trackers GitHub et Azure contre un vrai tableau : faux `gh` et `az` seulement. Essai prévu par le propriétaire avec `scripts/tracker-trial.sh`. À regarder sur Azure : les retours à la ligne et les `<...>` d'un texte, car ses champs sont en HTML.
 - Le banc de modèles sature (27/27) : il compare les coûts, pas la qualité.
 
 ## Règles à garder

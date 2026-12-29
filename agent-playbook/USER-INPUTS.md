@@ -76,7 +76,7 @@ table above.
 | `### Batch Size` (`batch_size:`) | How many tasks `/execute` processes per batch; default `2` |
 | `max_parallel:` | How many agents work at once; default `1`. Above 1, each task gets its own git worktree |
 | `execute_budget_usd:` | The most one `/execute` may spend; default `40`. A role starts only if its own ceiling still fits |
-| `### Task Tracker` (`tracker:`) | `file` (default), `github-issues`, or `azure-boards` (verbs implemented; not yet bootstrappable end-to-end via `init-project.sh`) |
+| `### Task Tracker` (`tracker:`) | `file` (default), `github-issues`, or `azure-boards` (prepare it with `scripts/azdo-setup.sh`) |
 | `### GitHub Project` block (`github_project_action`, `github_project_name`, `github_project_number`) | Only fill in when using `github-issues` mode and BEFORE running the on-call agent for repo init |
 | `<!-- project: [OWNER]/N -->` and `<!-- repo: [OWNER]/[REPO_NAME] -->` | Replace `[OWNER]`, `N`, `[REPO_NAME]` with real values once known (init-project.sh does this for you in `--github` mode) |
 | `### Azure DevOps Project` block (`azdo_org`, `azdo_project`, `azdo_repo`, optional `azdo_area_path` / `azdo_iteration_path` / `azdo_work_item_type`) | Only fill in when using `azure-boards` mode. The org/project/repo must already exist in ADO. |
@@ -175,7 +175,7 @@ required):
 |---|---|---|---|---|
 | `AZ_STATE_NEW` | `New` | `New` | `Proposed` | `To Do` |
 | `AZ_STATE_ACTIVE` | `Active` | `Committed` | `Active` | `Doing` |
-| `AZ_STATE_RESOLVED` | `Resolved` | `Done` | `Resolved` | `Doing` |
+| `AZ_STATE_RESOLVED` | `Resolved` | `Committed` | `Resolved` | `Doing` |
 | `AZ_STATE_CLOSED` | `Closed` | `Done` | `Closed` | `Done` |
 
 Verify your project's actual state names with:

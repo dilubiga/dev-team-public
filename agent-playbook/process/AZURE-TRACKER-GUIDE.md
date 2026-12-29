@@ -87,7 +87,7 @@ Exactly **one** role tag is active per work item.
 
 Priority is encoded twice:
 
-- **Tag**: `priority-high` / `priority-medium` / `priority-low` (so list / filter verbs work via WIQL `CONTAINS WORDS`)
+- **Tag**: `priority-high` / `priority-medium` / `priority-low` (so list / filter verbs work via WIQL `CONTAINS`)
 - **Field**: `Microsoft.VSTS.Common.Priority` set to `1` (high), `2` (medium), `3` (low)
 
 Both are written by `tracker_create_issue` and `tracker_promote_backlog_item`.
@@ -131,7 +131,7 @@ Same logical transitions as the GitHub guide; the verb dispatches to
 | PM accepts | `tracker_transition --id N --to-state ready-for-docs --to-role techwriter` | State: `Resolved`. |
 | TechWriter done | `tracker_close_issue --id N --comment "…"` | State: `Closed`. |
 | Block | `tracker_block_issue --id N --comment "…"` | Tags: `blocked, role-human`. Sentinel comment records previous role for unblock. |
-| Unblock | `tracker_unblock_issue --id N` | Restores previous role from sentinel comment; state cleared (caller transitions explicitly). |
+| Unblock | `tracker_unblock_issue --id N` | Restores previous role from the `previous-role-*` tag; state cleared (caller transitions explicitly). |
 
 Agents **never call `az` directly** — they use the `tracker_*` verbs. The same
 verbs work in `tracker: file` and `tracker: github-issues` modes too.
@@ -147,7 +147,7 @@ verbs work in `tracker: file` and `tracker: github-issues` modes too.
 | `tracker_view_issue_comments --id N` | `az rest GET _apis/wit/workitems/N/comments` |
 
 `tracker_list_issues` runs a WIQL query that filters `[System.TeamProject]`,
-`[System.Tags] CONTAINS WORDS`, and (when `--state done`) `[System.State] = 'Closed'`.
+`[System.Tags] CONTAINS`, and (when `--state done`) `[System.State] = 'Closed'`.
 Results are sorted by `Microsoft.VSTS.Common.Priority` then by ID — same order as
 the GitHub backend.
 
@@ -171,12 +171,12 @@ EOF
 The body format mirrors GitHub mode — there is no ADO-specific markdown.
 Comments are visible on the work-item page in the **Discussion** tab.
 
-### Sentinel comments (block / unblock)
+### Previous role (block / unblock)
 
-When `tracker_block_issue` runs, it posts a sentinel comment of the form
-`<!-- tracker:previous-role=swe -->` so that `tracker_unblock_issue` can
-restore the previous role without needing external state. This sentinel is
-hidden by default in the ADO web UI markdown rendering.
+When `tracker_block_issue` runs, it adds a tag such as `previous-role-swe`, so
+that `tracker_unblock_issue` can restore the role. The tag goes when the work
+item is unblocked. (GitHub mode uses a hidden comment instead; Azure DevOps
+comments are HTML, where a hidden comment may not survive.)
 
 ---
 

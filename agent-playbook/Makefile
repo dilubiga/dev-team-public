@@ -7,7 +7,7 @@
 #   check   — re-run `build` and fail if working tree changes (CI gate).
 #   clean   — remove generated chatmodes (agents/ are committed).
 
-.PHONY: build test test-demo test-demo-hooks test-supply-chain deps-ci test-hooks test-tracker test-tracker-bats test-tracker-pytest test-scripts check clean require-bats lint
+.PHONY: build test test-demo test-demo-hooks test-supply-chain deps-ci test-hooks test-tracker test-tracker-bats test-tracker-pytest coverage-tracker test-scripts check clean require-bats lint
 
 build:
 	@bash scripts/build-prompts.sh
@@ -30,6 +30,10 @@ test-tracker: test-tracker-bats test-tracker-pytest
 
 test-tracker-bats: require-bats
 	@bash lib/tracker/tests/run.sh
+
+# Which lines of lib/tracker/*.sh the tests run. Fails under 80 %.
+coverage-tracker: require-bats
+	@python lib/tracker/tests/coverage.py --min 80
 
 # Pytest target runs only if there are .py test files under lib/tracker/tests/.
 test-tracker-pytest:

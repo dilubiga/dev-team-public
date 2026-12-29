@@ -82,8 +82,9 @@ def gh(argv: list[str], db: dict) -> None:
     if command == "list":
         args = options("gh issue list", "repo", "limit", "json", "jq", "label", "search", "state").parse_args(rest)
         wanted = set(args.label.split(",")) if args.label else set()
+        # With a label, the real gh asks the search index, which lags: it still shows the previous labels.
         found = [i for i in issues.values() if i["state"] == (args.state or "open").upper()
-                 and wanted <= {label["name"] for label in i["labels"]} and (args.search or "") in i["title"]]
+                 and wanted <= {label["name"] for label in i.get("indexed", [])} and (args.search or "") in i["title"]]
         show(found[::-1][:int(args.limit or 30)], args)
         return
     issue = issues.get(rest[0]) or die("GraphQL: Could not resolve to an issue")
@@ -105,6 +106,7 @@ def gh(argv: list[str], db: dict) -> None:
         add, remove = (set(filter(None, (v or "").split(","))) for v in (args.add_label, args.remove_label))
         if (add | remove) - LABELS or add & remove:
             die(f"failed to update: labels {(add | remove) - LABELS or add & remove}")
+        issue["indexed"] = issue["labels"]
         names = [label["name"] for label in issue["labels"] if label["name"] not in remove]
         issue["labels"] = [{"name": n} for n in names + sorted(add - set(names))]
     elif command == "close":

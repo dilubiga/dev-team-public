@@ -14,11 +14,11 @@
 #   2. Resolves the GitHub Project by title (default: read from CLAUDE.md
 #      `github_project_name:`). Creates it if missing.
 #   3. Ensures the four single-select fields exist with the right options:
-#         Pipeline   (Backlog, Grooming, Development, QA, Acceptance,
+#         Pipeline   (Backlog, Development, QA, Acceptance,
 #                     Documentation, Done, Blocked)
 #         Agent      (PM, SWE, QA, On-Call, TechWriter, Human)
-#         Status     (Ready, In progress, In review, Done)   [GitHub default]
-#         QA Cycle   (text field)
+#         Status     (created by GitHub; the tracker does not write it)
+#         QA Cycle   (number field)
 #      Missing fields/options are created. Existing ones are left untouched.
 #   4. Writes resolved IDs into .claude/project.env (in place — preserves
 #      comments, only updates the export lines).
@@ -174,24 +174,23 @@ ensure_single_select_field() {
     fi
 }
 
-ensure_text_field() {
+ensure_number_field() {
     local field_name="$1"
     local fields_json; fields_json="$(dump_fields)"
     local existing_id
     existing_id="$(echo "$fields_json" | jq -r --arg n "$field_name" '.fields[] | select(.name == $n) | .id' | head -1)"
     if [[ -z "$existing_id" ]]; then
         gh project field-create "$PROJECT_NUMBER" --owner "$OWNER" \
-            --name "$field_name" --data-type TEXT >/dev/null
-        ok "Created text field '${field_name}'"
+            --name "$field_name" --data-type NUMBER >/dev/null
+        ok "Created number field '${field_name}'"
     else
-        skip "Text field '${field_name}' already present"
+        skip "Number field '${field_name}' already present"
     fi
 }
 
-ensure_single_select_field "Pipeline" "Backlog,Grooming,Development,QA,Acceptance,Documentation,Done,Blocked"
+ensure_single_select_field "Pipeline" "Backlog,Development,QA,Acceptance,Documentation,Done,Blocked"
 ensure_single_select_field "Agent"    "PM,SWE,QA,On-Call,TechWriter,Human"
-# Status is created by GitHub on every project with default options Ready / In progress / In review / Done
-ensure_text_field         "QA Cycle"
+ensure_number_field "QA Cycle"
 
 # ── Step 5: Resolve all field & option IDs ───────────────────────────────────
 FIELDS_JSON="$(dump_fields)"

@@ -229,40 +229,31 @@ tracker_github_list_issues() {
     declare -A F; tracker_parse_flags F "$@" || return $?
     local repo; repo="$(_tracker_github_repo)" || return 2
 
-    local labels=()
+    local role_label="" priority_label=""
     if [[ -n "${F[state]:-}" ]]; then
-        if [[ "${F[state]}" == "done" ]]; then
-            # Closed issues only.
-            :
-        else
-            local lbl; lbl="$(_tracker_github_state_label "${F[state]}")" || {
-                tracker_log_error "tracker_github_list_issues" "unknown state '${F[state]}'"
-                return 1
-            }
-            [[ -n "$lbl" ]] && labels+=("$lbl")
-        fi
+        _tracker_github_state_label "${F[state]}" >/dev/null || {
+            tracker_log_error "tracker_github_list_issues" "unknown state '${F[state]}'"
+            return 1
+        }
     fi
     if [[ -n "${F[role]:-}" ]]; then
-        local rlbl; rlbl="$(_tracker_github_role_label "${F[role]}")" || {
+        role_label="$(_tracker_github_role_label "${F[role]}")" || {
             tracker_log_error "tracker_github_list_issues" "unknown role '${F[role]}'"
             return 1
         }
-        labels+=("$rlbl")
     fi
     if [[ -n "${F[priority]:-}" ]]; then
-        local plbl; plbl="$(_tracker_github_priority_label "${F[priority]}")" || {
+        priority_label="$(_tracker_github_priority_label "${F[priority]}")" || {
             tracker_log_error "tracker_github_list_issues" "unknown priority '${F[priority]}'"
             return 1
         }
-        labels+=("$plbl")
     fi
 
+    # No --label: gh would then ask GitHub's search index, seconds late (measured: 1 to 6 s), and a
+    # task that just changed state would be missing from its queue. The filters are in the jq query.
     # gh returns 30 issues unless told otherwise.
     # shellcheck disable=SC2054  # comma list is gh's --json field syntax, not array separators
-    local args=(--repo "$repo" --limit 1000 --json number,title,labels,state)
-    if (( ${#labels[@]} > 0 )); then
-        local IFS=,; args+=(--label "${labels[*]}")
-    fi
+    local args=(--repo "$repo" --limit 10000 --json number,title,labels,state)
     if [[ -n "${F[search]:-}" ]]; then
         args+=(--search "${F[search]}")
     fi
@@ -277,7 +268,8 @@ tracker_github_list_issues() {
     }
 
     # A blocked issue keeps its state label, for the day it is unblocked: it is out of that queue until then.
-    local query='map(select($wanted == "" or state_name == $wanted))'
+    local query='map(select(($wanted == "" or state_name == $wanted)
+        and (names as $names | [$role_label, $priority_label] | all(. == "" or IN($names[])))))'
     if [[ -n "${F[count]:-}" ]]; then
         query+=' | length'
     else
@@ -285,7 +277,8 @@ tracker_github_list_issues() {
             || query+=' | sort_by(({high: 0, medium: 1}[priority] // 2), .number)'
         query+=' | .[] | "#\(.number)\t\(.title)\t\(state_name)\t\(role)\t\(priority)"'
     fi
-    jq -r --arg wanted "${F[state]:-}" "${_TRACKER_GITHUB_JQ} ${query}" <<<"$raw"
+    jq -r --arg wanted "${F[state]:-}" --arg role_label "$role_label" --arg priority_label "$priority_label" \
+        "${_TRACKER_GITHUB_JQ} ${query}" <<<"$raw"
 }
 
 tracker_github_view_issue() {

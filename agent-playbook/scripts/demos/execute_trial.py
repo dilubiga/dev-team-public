@@ -2,6 +2,7 @@
 
     python3 agent-playbook/scripts/demos/execute_trial.py prepare      # free: no agent is started
     python3 agent-playbook/scripts/demos/execute_trial.py report       # free: reads what the trial left
+    python3 agent-playbook/scripts/demos/execute_trial.py refresh      # free: takes the fixed team, keeps the ticket
 
 ``prepare`` creates ``~/essai-execute`` (or ``--folder``):
 
@@ -28,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -41,6 +43,7 @@ ROLES_BUDGET_USD = 3.75
 SESSION_RESERVE_USD = 1.25  # what is left of 5 $ for the session that orchestrates
 CAPS_USD = {"product-manager": 0.60, "software-engineer": 1.20, "tester": 0.90, "qa-reviewer": 0.20,
             "technical-writer": 0.50, "oncall-engineer": 0.50, "refactoring-reviewer": 0.50}
+TEAM_FILES = ("agents", "hooks", "lib", "rules", "scripts", "skills", "env.sh", "settings.json", "write-scopes.json")
 TITLE = "Add gamma to the pricer"
 TICKET = """Add a public function `gamma(spec: OptionSpec) -> float` to `src/bs_demo/pricing.py`.
 
@@ -154,6 +157,32 @@ def prepare(folder: Path) -> Path:
     return project
 
 
+def refresh(project: Path) -> None:
+    """Replace the team's files with the current ones, tuned the same way, and commit them.
+
+    The ticket, the code, the logs, the budget and project.env stay.
+    """
+    tracked = run(["git", "status", "--porcelain", "--untracked-files=no", "--", ".claude"], project)
+    if tracked.strip():
+        raise RuntimeError(f"changes not committed under .claude/, nothing was changed:\n{tracked}")
+    with tempfile.TemporaryDirectory(prefix="execute-trial-") as tmp:
+        new = Path(tmp) / "project"
+        shutil.copytree(REPO / "examples" / "bs-demo", new, ignore=shutil.ignore_patterns("__pycache__", ".*_cache"))
+        run_init(new)
+        tune(new)
+        for name in TEAM_FILES:
+            source, target = new / ".claude" / name, project / ".claude" / name
+            if source.is_dir():
+                shutil.copytree(source, target, dirs_exist_ok=True)
+            else:
+                shutil.copy2(source, target)
+    paths = [f".claude/{name}" for name in TEAM_FILES]
+    if run(["git", "status", "--porcelain", "--", *paths], project).strip():
+        run(["git", "add", "--", *paths], project)
+        run(["git", "commit", "-qm", "trial: current version of the team", "--", *paths], project)
+    LOG.info("Team up to date. %s", run(["git", "log", "-1", "--stat", "--format=%h %s"], project).strip())
+
+
 def report(project: Path) -> str:
     """What the trial did, from its log files. Paths are hidden: the text may be shared."""
     log = project / "logs" / "headless.jsonl"
@@ -162,11 +191,11 @@ def report(project: Path) -> str:
     lines += [f"| {r['agent']} | {r['status']} | {r['num_turns']} | {r['cost_usd']:.3f} | {r['duration_s'] / 60:.1f} |"
               for r in runs]
     spent = sum(r["cost_usd"] for r in runs)
-    lines += ["", f"Roles: {len(runs)} run(s), {spent:.2f} $ of {ROLES_BUDGET_USD:.2f} $. /execute itself: see /cost.", ""]
+    lines += ["", f"Roles: {len(runs)} run(s), {spent:.2f} $. The budget below adds the writer of the tests.", ""]
     for r in runs:
         lines += [f"- {r['agent']}: {x}" for x in (*r["reasons"], *(f"to check: {w}" for w in r["warnings"]))]
     env = f'. "{project.parent}/venv/bin/activate" && source .claude/env.sh'
-    for title, cmd in (("Ticket", f"{env} && ls tracker"), ("Commits", "git log --oneline"),
+    for title, cmd in (("Budget", f"{env} && dev_team batch.py status"), ("Ticket", f"{env} && ls tracker"), ("Commits", "git log --oneline"),
                        ("Not committed", "git status --short"), ("Verdict", f"{env} && dev_team verify.py")):
         out = subprocess.run(["bash", "-c", cmd], cwd=project, stdin=subprocess.DEVNULL, capture_output=True,
                              encoding="utf-8", errors="replace", check=False)
@@ -176,7 +205,7 @@ def report(project: Path) -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("prepare", "report"))
+    parser.add_argument("command", choices=("prepare", "report", "refresh"))
     parser.add_argument("--folder", type=Path, default=Path.home() / "essai-execute")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -184,6 +213,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "report":
             print(report(folder / "project"))
+            return 0
+        if args.command == "refresh":
+            refresh(folder / "project")
             return 0
         project = prepare(folder)
     except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as exc:

@@ -123,7 +123,7 @@ dev_team run_headless.py --agent product-manager --label issue-{NUMBER} \
 ```
 
 - `ANSWERED:` → `tracker_unblock_issue --id {NUMBER}`, then `tracker_transition --id {NUMBER} --to-state <the state it had when you launched the role>`, and launch the same role again. If it asks again, skip the issue and show both exchanges to the human.
-- Anything else → skip the issue and show the human the questions that are left.
+- Anything else → skip the issue and show the human the questions that are left. When the human answers, post it under a `## Human Answers` heading, one numbered answer per question: the acceptance tests are written from the spec and the sections with such a heading.
 
 Not for a broken toolchain, a missing file or a refused tool call: the PM cannot fix those.
 

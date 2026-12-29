@@ -18,6 +18,10 @@ Usage:
 With ``--acceptance`` (during grooming) the file is tests/acceptance/issue_7.py,
 which a human approves before the SWE starts (see acceptance.py).
 
+What it reads of the thread: the last groomed specification, then the questions
+of QA and the answers posted after it. Never the reports: they describe the code.
+Its cost counts in the budget of the /execute (batch.py), on top of the role's own.
+
 Exit codes: 0 tests written, 1 Claude call or validation failed, 2 usage error,
 3 spec gaps reported (nothing written).
 """
@@ -35,9 +39,12 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from batch import Budget, Held
+
 LOG = logging.getLogger("spec_to_tests")
 SPEC_HEADING = "## Groomed Specification"
 QA_HEADING = "## QA Standards"
+CLARIFICATION = re.compile(r"^## (?:Agent Questions \(QA\)|.*\b(?:Answers?|Réponses?)\b.*)$", re.IGNORECASE)
 CODE_BLOCK = re.compile(r"```python\n(.*?)```", re.DOTALL)
 GAPS_MARKER = "SPEC_GAPS:"
 
@@ -89,6 +96,21 @@ def extract_section(text: str, heading: str) -> str | None:
     return (body[: len(heading) + nxt.start()] if nxt else body).strip()
 
 
+def clarifications(text: str) -> str:
+    """QA's questions and the answers posted after the last specification, or "" """
+    after = re.split(rf"^{re.escape(SPEC_HEADING)}\s*$", text, flags=re.MULTILINE)[-1]
+    sections = re.split(r"^(?=## )", after, flags=re.MULTILINE)[1:]
+    return "\n\n".join(s.strip() for s in sections if CLARIFICATION.match(s.splitlines()[0].strip()))
+
+
+def main_checkout() -> Path:
+    """Where the budget is kept, even from the worktree of a task."""
+    proc = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True,
+                          encoding="utf-8", errors="replace", check=False)
+    common = Path(proc.stdout.strip())
+    return common.parent if proc.returncode == 0 and common.name == ".git" else Path.cwd()
+
+
 def parse_answer(result: str) -> tuple[str | None, str | None]:
     """Split the model's answer into (python code, spec gaps)."""
     if GAPS_MARKER in result:
@@ -119,6 +141,9 @@ def ask_claude(prompt: str, model: str, budget: float, max_turns: int) -> Outcom
     except json.JSONDecodeError as err:
         raise RuntimeError(f"claude -p failed (exit {proc.returncode}): {proc.stderr.strip()[-500:]}") from err
     result = str(data.get("result") or "")
+    if data.get("is_error") or "Not logged in" in result[:200]:
+        raise RuntimeError(f"claude -p failed: {result[:300]}\nIf it says \"Not logged in\", the command ran inside the "
+                           "sandbox: run it alone, exactly as documented (no `; echo`, no heredoc)")
     code, gaps = parse_answer(result)
     return Outcome(code, gaps, float(data.get("total_cost_usd") or 0.0), result)
 
@@ -142,6 +167,9 @@ def main(argv: list[str] | None = None) -> int:
     if not spec:
         LOG.error("no '%s' section found in the input", SPEC_HEADING)
         return 2
+    answers = clarifications(text)
+    if answers:
+        spec += f"\n\n=== QUESTIONS AND ANSWERS ABOUT THIS SPECIFICATION (they complete it) ===\n{answers}"
     standards = ""
     if args.qa_standards and args.qa_standards.exists():
         section = extract_section(args.qa_standards.read_text(encoding="utf-8"), QA_HEADING)
@@ -154,12 +182,20 @@ def main(argv: list[str] | None = None) -> int:
         LOG.error("%s exists; pass --force to regenerate it", target)
         return 2
 
+    budget = Budget(main_checkout())
+    try:
+        run_id = budget.reserve(args.max_budget_usd, f"issue-{args.issue}", "spec_to_tests")
+    except Held as err:
+        LOG.error("nothing was run: %s", err)
+        return 1
     try:
         outcome = ask_claude(PROMPT.format(issue=args.issue, spec=spec, standards=standards),
                              args.model, args.max_budget_usd, args.max_turns)
     except (RuntimeError, subprocess.TimeoutExpired) as err:
         LOG.error("%s", err)
-        return 1
+        return 1  # cost unknown: the budget keeps the whole reservation
+    if run_id:
+        budget.settle(run_id, outcome.cost_usd)
     LOG.info("cost: %.4f USD", outcome.cost_usd)
     if outcome.gaps is not None:
         print(f"SPEC GAPS (issue #{args.issue}):\n{outcome.gaps}")

@@ -59,11 +59,13 @@
       Piège : Claude Code ignore `CLAUDE.md` et `.claude/rules/` dans le dossier temporaire (scratchpad) d'une session. Faire les essais ailleurs.
     - « NEVER », « STOP » et « MUST » remplacés par des phrases normales, avec leur raison.
     - `PROCESS.md` décrit les trois modes de suivi, et le technical-writer dans tous les modes.
-16. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+16. **Installation depuis GitHub** : 2026-12-28, issue nº 14, Linux, `claude plugin install` (2.1.358).
+    - superpowers 7.0.2 s'installe tout seul, si la marketplace `claude-plugins-official` est connue. Claude Code ne l'ajoute qu'à sa première ouverture dans un terminal : le README l'ajoute donc d'abord. La nommer dans `enabledPlugins` du projet n'a pas suffi.
+    - Les hooks appelaient `python`, absent d'Ubuntu, Debian et macOS : les gardes refusaient alors toute commande. Ils prennent maintenant `python`, sinon `python3`. Un projet en mode copie doit reprendre ces lignes dans son `settings.json`.
+17. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
-- Le plugin installé depuis GitHub (`/plugin install`) et sa mise à jour : seul `--plugin-dir` a été essayé.
-- L'installation automatique de superpowers comme dépendance : essayé avec deux `--plugin-dir` et la version 7.1.0.
+- La mise à jour du plugin installé depuis GitHub, et un agent réel lancé avec cette copie.
 - `/execute` avec plusieurs tâches et de vrais agents : tests automatiques avec un faux Claude seulement.
 - L'appel d'une compétence par un agent dans le mode copie : même outil, non essayé.
 - La migration d'un vrai projet : tests sur des projets créés pour l'occasion.

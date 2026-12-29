@@ -167,10 +167,12 @@ All three tracks share the same agents and the same `/execute` skill. Only the u
 The project keeps only what describes it: `.claude/settings.json`, `.claude/project.env`, `.claude/rules/`, `CLAUDE.md` and `tracker/`. Agents, skills, hooks and scripts come from the `dev-team` plugin and are updated with it.
 
 ```
+/plugin marketplace add anthropics/claude-plugins-official
 /plugin install dev-team --marketplace dilubiga/dev-team-public --scope project
 /dev-team:init quant-finance
 ```
 
+- **The first line is for superpowers**, which dev-team needs. Claude Code adds Anthropic's marketplace by itself, but only the first time it is opened in a terminal; without it, dev-team installs and then fails to load. `/plugin` must show both plugins enabled. From a shell, use `claude plugin …` with the same words.
 - **Install it at project scope**, not for all your projects: its guards also protect `CLAUDE.md`, `.github/workflows/` and other configuration files in every project where it is enabled.
 - The commands become `/dev-team:execute` and `/dev-team:verify`. The team's scripts are called by name, `dev_team verify.py`, whatever the plugin's version.
 - **From copied files:** commit, then run `python agent-playbook/scripts/migrate_to_plugin.py /path/to/project` from a clone. It reports first; `--apply` moves the old copies to a backup folder and keeps your settings. It refuses while one of the team's files is customised.

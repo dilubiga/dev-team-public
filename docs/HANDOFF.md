@@ -83,6 +83,8 @@
     - nº 16 : l'essai Azure, et un ticket `/execute` complet en suivi GitHub.
 
 ## Pas vérifié
+
+- `/execute` dans l'onglet Code de l'application Claude. `env.sh` y trouve le `.venv` du projet sans activation, vérifié seulement par simulation.
 - La mise à jour du plugin installé depuis GitHub, et un agent réel lancé avec cette copie.
 - `/execute` avec plusieurs tâches et de vrais agents : tests automatiques avec un faux Claude seulement.
 - L'appel d'une compétence par un agent dans le mode copie : même outil, non essayé.

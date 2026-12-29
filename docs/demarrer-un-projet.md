@@ -107,7 +107,7 @@ source .venv/bin/activate        # Windows : source .venv/Scripts/activate
 python -m pip install pytest ruff black isort mypy
 ```
 
-Ton terminal affiche maintenant `(.venv)` au début de la ligne. **Il faut refaire la commande `source …/activate` à chaque nouveau terminal, avant de lancer `claude`.**
+Ton terminal affiche maintenant `(.venv)` au début de la ligne. L'équipe trouve `.venv` toute seule. Pour **tes propres** commandes Python, refais `source …/activate` dans chaque nouveau terminal.
 
 Ouvre `pyproject.toml` et remplace `my-project` par le nom de ton projet. Crée ensuite deux petits fichiers, avec ton éditeur. Dans les noms de dossiers Python, on écrit `_` au lieu de `-`.
 
@@ -208,7 +208,7 @@ high
 
 ## Étape 8. Lancer l'équipe
 
-Dans le dossier du projet, avec `(.venv)` affiché :
+Dans le dossier du projet :
 
 ```bash
 claude
@@ -219,6 +219,8 @@ La première fois, Claude demande si tu fais confiance à ce dossier. **Accepte*
 ```
 /execute
 ```
+
+**Avec l'application Claude :** ouvre l'onglet **Code**, choisis le dossier de ton projet, puis tape `/execute`. L'onglet de discussion ordinaire ne convient pas. La commande `claude` de l'étape 1 reste nécessaire : elle lance les agents. L'essai complet a été fait dans le terminal; l'application n'a pas encore été essayée. Pour un premier projet, préfère le terminal.
 
 ### Ce qui va se passer
 
@@ -274,7 +276,7 @@ Avant de rendre un dépôt public, cherche les mots de passe, les données réel
 |---|---|---|
 | `claude: command not found` | Seule l'application est installée, ou le terminal est ancien | Installe Claude Code (étape 1), puis ouvre un nouveau terminal |
 | `ensurepip is not available` | Il manque un paquet sous Ubuntu | `sudo apt install python3-venv`, supprime `.venv`, refais l'étape 4 |
-| `Python toolchain incomplete` | L'environnement n'est pas activé | `source .venv/bin/activate`, puis relance `claude` |
+| `Python toolchain incomplete` | Les outils ne sont pas dans `.venv` | Refais l'étape 4, puis relance `claude` |
 | `team_preflight: command not found` dans Claude | Le dossier n'est pas approuvé | Quitte, relance `claude` dans le projet, accepte la confiance |
 | `EXECUTE BLOCKED: install superpowers` | Le complément manque | Étape 1, dernière partie |
 | `EXECUTE BLOCKED: the project is already red` | Un test échouait déjà | Lance `dev_team verify.py` et corrige d'abord |

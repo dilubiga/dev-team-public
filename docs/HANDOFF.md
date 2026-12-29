@@ -74,7 +74,7 @@
     - superpowers 7.0.2 s'installe tout seul, si la marketplace `claude-plugins-official` est connue. Claude Code ne l'ajoute qu'à sa première ouverture dans un terminal : le README l'ajoute donc d'abord. La nommer dans `enabledPlugins` du projet n'a pas suffi.
     - Les hooks appelaient `python`, absent d'Ubuntu, Debian et macOS : les gardes refusaient alors toute commande. Ils prennent maintenant `python`, sinon `python3`. Un projet en mode copie doit reprendre ces lignes dans son `settings.json`.
 19. **Audit du dépôt public** : 2026-12-29. Aucun secret ni chemin personnel dans les fichiers ou dans tout l'historique. Ajoutés : `README.md` à la racine, guide débutant testé sur un projet vide, `.claude/settings.json` partagé. Noms de projets privés retirés des fichiers; ils restent dans l'historique et dans d'anciennes PR.
-    - À décider par le propriétaire : la licence. Sans elle, personne n'a le droit de réutiliser le code.
+    - Licence MIT, choisie par le propriétaire.
 20. **Reste à faire, par issue** (au 2026-12-29) :
     - nº 12 et 13, Windows : dans PowerShell, `git switch test/roles-on-windows`, puis `python agent-playbook/scripts/demos/phase12.py` (environ 0,05 $, plafond 0,70 $). Relire `docs/demos/phase12.md` avant de le committer. Cette branche est partie d'un `main` plus ancien. Vérifier aussi si Claude Code propose un outil PowerShell : les gardes ne regardent que Bash.
     - nº 13 : après le pilote Windows, version 1.0.0 et son étiquette.

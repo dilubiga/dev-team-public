@@ -36,3 +36,7 @@ GitHub Copilot gets the same instructions, but not the hooks: the limits above o
 ## Work on the framework
 
 From `agent-playbook/`: `make deps-ci` once, in a virtual environment, then `make lint`, `make test` and, after the commit, `make check`. None of them calls a paid model. `bats` and `shellcheck` must be installed. `main` only takes pull requests with a green CI.
+
+## License
+
+[MIT](LICENSE)

@@ -67,14 +67,32 @@ Ce dossier est la boîte à outils. Ton projet sera **ailleurs**, dans son propr
 
 ## Étape 3. Créer le projet
 
-Remplace `mon-projet` par le nom voulu, sans espace ni accent.
+La commande a besoin de **deux informations**, séparées par une espace :
+
+| | Exemple | Ce que c'est |
+|---|---|---|
+| 1 | `~/mon-projet` | Le dossier à créer. **Tu inventes le nom**, sans espace ni accent |
+| 2 | `quant-finance` | Le genre de projet. **Tu choisis un mot dans la liste ci-dessous.** Il ne fait pas partie du nom |
+
+Le genre dit à l'équipe quoi vérifier. Le script copie ces exigences dans la section `## QA Standards` de `CLAUDE.md`.
+
+| Mot | Pour quel projet | Ce que l'équipe vérifie, par exemple |
+|---|---|---|
+| `quant-finance` | Calculs financiers | Précision des nombres, valeurs de référence |
+| `web-app` | Site web, API | Réponses HTTP, données saisies, sécurité |
+| `cli-tool` | Outil en ligne de commande | Aide, messages d'erreur, codes de sortie |
+| `data-pipeline` | Traitement de données | Schémas, lignes perdues, valeurs manquantes |
+
+Ce guide crée un petit projet de calcul financier :
 
 ```bash
 bash ~/dev-team-public/agent-playbook/scripts/init-project.sh ~/mon-projet quant-finance
 cd ~/mon-projet
 ```
 
-Le dernier mot choisit les exigences de qualité : `quant-finance`, `web-app`, `cli-tool` ou `data-pipeline`.
+Pour un site de recettes, ce serait `~/mes-recettes web-app`, puis `cd ~/mes-recettes`.
+
+Précise toujours le genre : sans lui, le script prend `quant-finance`. Si tu t'es trompé, remplace la section `## QA Standards` de `CLAUDE.md` par celle du bon fichier, dans `.claude/templates/qa-standards/`. Relancer le script ne la change pas.
 
 **Tu dois voir** `Done. Your agent team is ready.` à la fin. Vérifie avec `ls -A` : il y a `.claude`, `CLAUDE.md`, `_docs` et `tracker`.
 

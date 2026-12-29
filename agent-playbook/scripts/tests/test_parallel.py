@@ -250,7 +250,10 @@ def test_integrate_waits_for_the_agent_to_finish(project: Path) -> None:
 
 def test_two_agents_never_get_the_same_task_number(tmp_path: Path) -> None:
     lib = (PLAYBOOK / "lib" / "tracker" / "tracker.sh").as_posix()
-    script = (f'export TRACKER_BACKEND=file TRACKER_FILE_ROOT="{tmp_path.as_posix()}"; source "{lib}"; '
+    # Some versions of mkdir (seen on Ubuntu 26.04) report success to both of two simultaneous calls.
+    racy = ('mkdir() { [[ "$1" == -p ]] && { command mkdir "$@"; return; }; [[ -e "$1" ]] && return 1; '
+            'sleep 0.05; command mkdir "$1" 2>/dev/null; return 0; }; ')
+    script = (racy + f'export TRACKER_BACKEND=file TRACKER_FILE_ROOT="{tmp_path.as_posix()}"; source "{lib}"; '
               'for n in 1 2 3 4 5 6; do tracker_create_issue --title "T$n" --body B --type feature --priority low '
               '--role pm --state needs-grooming & done; wait')
     out = subprocess.run([find_bash(), "-c", script], capture_output=True, text=True, check=False)

@@ -11,6 +11,7 @@
     "excludedCommands": [
       "tracker_*",
       "dev_team spec_to_tests.py *",
+      "dev_team batch.py *",
       "dev_team run_headless.py *",
       "dev_team task_worktrees.py open *",
       "dev_team task_worktrees.py review *",

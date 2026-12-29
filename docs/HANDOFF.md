@@ -61,6 +61,14 @@
     - `PROCESS.md` décrit les trois modes de suivi, et le technical-writer dans tous les modes.
 16. ~~**GitHub**~~ : fait le 2026-12-29. Les actions de la CI sont épinglées par SHA. La règle `protect-main` impose une PR et le contrôle `playbook`, et interdit la suppression et le force-push de `main`.
     - Ne pas exiger la relecture des Code Owners tant qu'il n'y a qu'un propriétaire : GitHub interdit d'approuver ses propres PR, plus rien ne pourrait être fusionné. À activer avec un deuxième relecteur.
+17. **Essai d'un `/execute` complet (issue #12)** : fait le 2026-12-28 au soir sur Linux (Sonnet, suivi par fichiers). Un ticket mené jusqu'au commit, `verify.py` OK, tests passés de 38 à 92, environ 3,84 $ dont 1,76 $ pour les rôles. `scripts/demos/execute_trial.py prepare` crée un projet jetable avec un ticket, `report` résume l'essai. Budget : 3,75 $ pour les rôles, imposés par `batch.py`, et environ 1,25 $ pour la session, à surveiller avec `/cost`.
+    - Constat : avec les plafonds par défaut, un `execute_budget_usd` sous 10 $ ne lance jamais le software-engineer (code 7). Corrigé : `role_budget_usd` dans `CLAUDE.md` règle les plafonds, et `batch.py start` nomme un rôle qui ne pourrait jamais partir.
+    - Trouvé et corrigé avant la première ligne de code : `batch.py start` échouait dans la sandbox (elle pose un faux fichier sur `.claude/batch`, protégé par une règle `Edit`); les réponses aux questions du QA n'arrivaient jamais à `spec_to_tests.py`, qui reposait les mêmes; son coût n'entrait pas dans le budget; le PM ne donnait pas la signature des types existants.
+    - En suivi par fichiers, les tickets s'écrivent `#001`. Lancé avec `issue-001`, le lanceur cherchait `issue_001.py` : il refusait les tests écrits, et un `QA PASS` n'aurait plus exigé les tests d'acceptation. `issue-001` et `issue-1` sont maintenant la même tâche.
+    - Le testeur a validé un gamma sans racine de T, parce que le ticket ne donnait que T = 1 : relire les tests d'acceptation avec un code faux en tête.
+    - Un seul refus arrêtait le ticket, même quand le travail était fini : 2 fois sur 9 runs. Corrigé : une commande shell refusée devient une ligne « to check » si le rôle a fini et que ses preuves tiennent. Une modification refusée, un push, une suppression, une installation ou un changement d'état du ticket arrêtent toujours.
+    - Le relecteur, lancé avec `$(cat <<EOF …)`, restait dans la sandbox et le lanceur ne pouvait pas écrire son verrou. Corrigé : le ticket arrive par un pipe (`--with-stdin`). Pas encore rejoué avec un vrai agent.
+    - `execute_trial.py refresh` met à jour l'équipe du projet d'essai sans toucher au ticket ni au budget.
 
 ## Pas vérifié
 - Le plugin installé depuis GitHub (`/plugin install`) et sa mise à jour : seul `--plugin-dir` a été essayé.
@@ -69,10 +77,10 @@
 - L'appel d'une compétence par un agent dans le mode copie : même outil, non essayé.
 - La migration d'un vrai projet : tests sur des projets créés pour l'occasion.
 - Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.
-- `/execute` comme orchestrateur, sur un ticket complet. Les rôles, eux, ont été essayés un par un (2026-12-28, Linux, Sonnet et Haiku, suivi par fichiers).
+- `/execute` complet : essayé une seule fois, sur un ticket simple, avec l'aide du propriétaire à chaque arrêt. Pas rejoué depuis les corrections de l'étape 17.
 - Les gardes par rôle sous Windows avec de vrais agents.
 - Les plafonds par rôle (`ROLE_LIMITS`) : les tours viennent d'une version voisine du framework, les dollars sont une estimation.
-- Les refus de permission dans un run sans humain : un seul refus donne le code 3 et arrête le ticket.
+- La liste des commandes refusées qui arrêtent encore un ticket (`SENSITIVE` dans `run_headless.py`) : écrite à partir de deux cas réels.
 - Ce que reçoit le hook pour un test lancé en arrière-plan (la doc ne le dit pas; le relais est alors refusé).
 - Une vraie bascule automatique de modèle.
 - Les trackers GitHub et Azure contre un vrai tableau : faux `gh` et `az` seulement. Essai prévu par le propriétaire avec `scripts/tracker-trial.sh`. À regarder sur Azure : les retours à la ligne et les `<...>` d'un texte, car ses champs sont en HTML.

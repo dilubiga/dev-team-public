@@ -10,7 +10,16 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
-extend-exclude = ["tools"]
+extend-exclude = ["tools", ".claude"]
+
+[tool.black]
+extend-exclude = "/(tools|\\.claude)/"  # .claude: the team's own files
+line-length = 120
+
+[tool.isort]
+profile = "black"
+line_length = 120
+extend_skip = ["tools", ".claude"]
 
 [tool.mypy]
 files = ["src"]

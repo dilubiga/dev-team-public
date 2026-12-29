@@ -42,7 +42,7 @@ Before starting, verify:
    ```bash
    dev_team batch.py start
    ```
-   The human approves it: this is the most the whole `/execute` may spend (`execute_budget_usd` in `CLAUDE.md`).
+   The human approves it: this is the most the whole `/execute` may spend (`execute_budget_usd` in `CLAUDE.md`). If it prints `WARNING`, show it and stop: that role could never start.
 
 8. **Scan the backlog:**
    ```bash
@@ -123,7 +123,7 @@ dev_team run_headless.py --agent product-manager --label issue-{NUMBER} \
 ```
 
 - `ANSWERED:` → `tracker_unblock_issue --id {NUMBER}`, then `tracker_transition --id {NUMBER} --to-state <the state it had when you launched the role>`, and launch the same role again. If it asks again, skip the issue and show both exchanges to the human.
-- Anything else → skip the issue and show the human the questions that are left.
+- Anything else → skip the issue and show the human the questions that are left. When the human answers, post it under a `## Human Answers` heading, one numbered answer per question: the acceptance tests are written from the spec and the sections with such a heading.
 
 Not for a broken toolchain, a missing file or a refused tool call: the PM cannot fix those.
 
@@ -149,7 +149,7 @@ EOF
 
 **`this folder is not trusted`** (any exit code): stop the pipeline. The human runs `claude` in this folder once and accepts the trust prompt. No role can work without the project's allow rules.
 
-Lines starting with `to check:` are not refusals: checks the agent disabled (`noqa`, `type: ignore`, `skip`, `xfail`…). For `reference not found`, tell the next role that this finding cannot be checked. Paste the others in its prompt too, and show them to the human before the commit.
+Lines starting with `to check:` do not stop the issue: a shell command of the agent that was refused although its work is finished and proven, checks the agent disabled (`noqa`, `type: ignore`, `skip`, `xfail`…). For `reference not found`, tell the next role that this finding cannot be checked. Paste the others in its prompt too, and show them to the human before the commit.
 
 #### 2a — Handle rework issues first (`rework-needed`)
 
@@ -255,9 +255,12 @@ dev_team worktree_handoff.py review --issue {NUMBER}
 ```
 
 ```bash
-dev_team run_headless.py --agent qa-reviewer --label issue-{NUMBER} \
-  "Review issue #{NUMBER}. Diff: .claude/review/issue-{NUMBER}.diff. Changed files and spec: <paste the Groomed Specification and the Files Changed table>"
+tracker_view_issue_comments --id {NUMBER} \
+  | dev_team run_headless.py --agent qa-reviewer --label issue-{NUMBER} --with-stdin \
+  "Review issue #{NUMBER}. Diff: .claude/review/issue-{NUMBER}.diff. The issue follows, with its Groomed Specification and the Files Changed table:"
 ```
+
+Launch every role with a command as plain as these. With `$(...)`, a heredoc or anything chained after it, the command stays inside the sandbox, and the launcher cannot write its files.
 
 Once it has finished:
 

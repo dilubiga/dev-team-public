@@ -135,6 +135,21 @@ def turn(root: Path, workdir: Path, wait_s: float) -> Iterator[None]:
         yield
 
 
+def ceilings(root: Path) -> dict[str, float]:
+    """What one run of each role may cost in this project.
+
+    Raises:
+        Held: If role_budget_usd cannot be read.
+    """
+    from run_headless import ROLE_LIMITS, role_budgets  # run_headless.py imports this module
+
+    try:
+        own = role_budgets(root)
+    except ValueError as exc:
+        raise Held(str(exc)) from exc
+    return {role: own.get(role, limit.max_budget_usd) for role, limit in ROLE_LIMITS.items()}
+
+
 class Budget:
     """What the current /execute has spent. Every method takes the ledger's lock."""
 
@@ -209,7 +224,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         budget = Budget(root)
         if args.command == "start":
-            print(f"budget: {budget.start():.2f} $, {limits(root).max_parallel} agent(s) at once")
+            amount = budget.start()
+            print(f"budget: {amount:.2f} $, {limits(root).max_parallel} agent(s) at once")
+            for role, usd in ceilings(root).items():
+                if usd > amount:
+                    print(f"WARNING: the {role} will never start: its ceiling is {usd:.2f} $. A human lowers it with "
+                          "role_budget_usd, or raises execute_budget_usd, in CLAUDE.md")
             return 0
         total, spent, reserved = budget.read()
     except Held as exc:

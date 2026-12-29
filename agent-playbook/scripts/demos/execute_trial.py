@@ -21,6 +21,7 @@ with ``-p``. Watch it with ``/cost``.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import logging
 import re
@@ -121,6 +122,9 @@ def prepare(folder: Path) -> Path:
         raise RuntimeError("Linux or macOS only for now")
     if folder.exists():
         raise RuntimeError(f"{folder} already exists: choose another --folder, nothing was changed")
+    if not importlib.util.find_spec("ensurepip"):  # Debian and Ubuntu ship it apart
+        version = f"{sys.version_info.major}.{sys.version_info.minor}"
+        raise RuntimeError(f"venv is not installed. Run: sudo apt install python{version}-venv. Nothing was created")
     project, python = folder / "project", folder / "venv" / "bin" / "python"
     folder.mkdir(parents=True)
     LOG.info("1/3 test tools (pinned, hash-checked)")

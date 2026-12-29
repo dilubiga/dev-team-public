@@ -39,3 +39,10 @@ def test_an_existing_folder_is_never_touched(tmp_path: Path) -> None:
     (tmp_path / "mine.txt").write_text("keep", encoding="utf-8")
     assert trial.main(["prepare", "--folder", str(tmp_path)]) == 1
     assert [p.name for p in tmp_path.iterdir()] == ["mine.txt"]
+
+
+def test_a_python_without_venv_is_refused_before_anything_is_created(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trial.importlib.util, "find_spec", lambda _: None)
+    assert trial.main(["prepare", "--folder", str(tmp_path / "trial")]) == 1
+    assert not (tmp_path / "trial").exists()

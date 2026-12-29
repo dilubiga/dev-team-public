@@ -532,7 +532,7 @@ agent-playbook/
 │       ├── _common.sh                 ← Shared logging/helpers
 │       ├── tracker_file.sh            ← File-based backend (full implementation)
 │       ├── tracker_github.sh          ← GitHub Issues backend (full implementation)
-│       └── tracker_azure.sh           ← Azure Boards backend (verbs implemented; bootstrap scripts not yet shipped)
+│       └── tracker_azure.sh           ← Azure Boards backend (prepare a project with scripts/azdo-setup.sh, check it with scripts/init-azure-tracker.sh)
 ├── skills/                            ← Served by the plugin, or copied to .claude/skills/
 │   ├── execute/                       ← the pipeline
 │   ├── verify/                        ← checks before a commit

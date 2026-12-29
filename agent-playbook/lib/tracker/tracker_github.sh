@@ -143,13 +143,13 @@ _tracker_github_item_id() {
 _tracker_github_apply_board() {
     # Update Pipeline + Agent + optional Status + optional QA Cycle for an
     # issue. No-op when the project board is not configured.
-    # Args: <issue-number> <to-state> <to-role> [<status-opt-id>] [<qa-cycle>]
+    # Args: <issue-number> <to-state> <to-role> [<status-opt-id>] [<qa-cycle>] [<item-id>]
     local n="$1" to_state="$2" to_role="$3" status_opt="${4:-}" qa_cycle="${5:-}"
     if ! _tracker_github_project_configured; then
         return 0
     fi
     local item_id pipeline_opt agent_opt
-    item_id="$(_tracker_github_item_id "$n")"
+    item_id="${6:-$(_tracker_github_item_id "$n")}"
     if [[ -z "$item_id" ]]; then
         tracker_log_error "tracker_github_apply_board" "no project item for issue #$n"
         return 1
@@ -192,6 +192,37 @@ _tracker_github_type_label() {
     esac
 }
 
+# jq helpers shared by list and view: they read one issue as `gh --json` gives it.
+# A closed issue is done and a blocked one is blocked, whatever other state label stays on it.
+_TRACKER_GITHUB_JQ='
+    def names: .labels | map(.name);
+    def role: names | map(select(startswith("role-"))) | .[0] // "-" | sub("^role-"; "");
+    def priority: names | if index("priority-high") then "high"
+        elif index("priority-medium") then "medium"
+        elif index("priority-low") then "low" else "-" end;
+    def state_name: names as $names
+        | if (.state | ascii_downcase) == "closed" then "done"
+          elif ($names | index("blocked")) then "blocked"
+          else ($names | map(select(IN("needs-grooming", "ready-for-dev", "in-progress", "ready-for-qa",
+                "ready-for-acceptance", "ready-for-docs", "rework-needed", "backlog"))) | .[0]) // "open" end;
+'
+
+_tracker_github_add_to_board() {
+    # Put a new issue on the board, in the column of its state. The issue exists already:
+    # a board failure is reported and never loses it.
+    # Args: <verb> <issue-number> <url> <state> <role>
+    [[ -n "${GH_PROJECT_NUMBER:-}" ]] || return 0
+    local item_id
+    item_id="$(gh project item-add "${GH_PROJECT_NUMBER}" --owner "${GH_OWNER}" --url "$3" --format json \
+        | jq -r '.id // empty')"
+    if [[ -z "$item_id" ]]; then
+        tracker_log_error "$1" "issue #$2 created but project item-add failed (continuing)"
+        return 0
+    fi
+    _tracker_github_apply_board "$2" "$4" "$5" "" "" "$item_id" \
+        || tracker_log_error "$1" "issue #$2 created but its board column is not set (continuing)"
+}
+
 # ── Verbs ───────────────────────────────────────────────────────────────────
 
 tracker_github_list_issues() {
@@ -226,8 +257,9 @@ tracker_github_list_issues() {
         labels+=("$plbl")
     fi
 
+    # gh returns 30 issues unless told otherwise.
     # shellcheck disable=SC2054  # comma list is gh's --json field syntax, not array separators
-    local args=(--repo "$repo" --json number,title,labels,state)
+    local args=(--repo "$repo" --limit 1000 --json number,title,labels,state)
     if (( ${#labels[@]} > 0 )); then
         local IFS=,; args+=(--label "${labels[*]}")
     fi
@@ -239,44 +271,21 @@ tracker_github_list_issues() {
     fi
 
     local raw
-    raw="$(gh issue list "${args[@]}" 2>&1)" || {
-        tracker_log_error "tracker_github_list_issues" "gh issue list failed: $raw"
+    raw="$(gh issue list "${args[@]}")" || {
+        tracker_log_error "tracker_github_list_issues" "gh issue list failed"
         return 1
     }
 
-    local sort_mode="${F[sort]:-priority,number}"
-    local jq_sort
-    if [[ "$sort_mode" == "number" ]]; then
-        jq_sort='sort_by(.number)'
-    else
-        jq_sort='sort_by(
-            (if (.labels | map(.name) | index("priority-high")) then 0
-             elif (.labels | map(.name) | index("priority-medium")) then 1
-             else 2 end),
-            .number
-        )'
-    fi
-
+    # A blocked issue keeps its state label, for the day it is unblocked: it is out of that queue until then.
+    local query='map(select($wanted == "" or state_name == $wanted))'
     if [[ -n "${F[count]:-}" ]]; then
-        printf '%s\n' "$raw" | jq -r 'length'
-        return 0
+        query+=' | length'
+    else
+        [[ "${F[sort]:-priority,number}" == "number" ]] && query+=' | sort_by(.number)' \
+            || query+=' | sort_by(({high: 0, medium: 1}[priority] // 2), .number)'
+        query+=' | .[] | "#\(.number)\t\(.title)\t\(state_name)\t\(role)\t\(priority)"'
     fi
-
-    printf '%s\n' "$raw" | jq -r "${jq_sort} | .[] |
-        # Priority label → text
-        (.labels | map(.name) | (
-            if index(\"priority-high\")   then \"high\"
-            elif index(\"priority-medium\") then \"medium\"
-            elif index(\"priority-low\")    then \"low\"
-            else \"-\" end
-        )) as \$prio |
-        (.labels | map(.name) | map(select(startswith(\"role-\"))) | .[0] // \"-\" | sub(\"^role-\";\"\")) as \$role |
-        (.labels | map(.name) | map(select(. as \$x | [
-            \"needs-grooming\",\"ready-for-dev\",\"in-progress\",\"ready-for-qa\",
-            \"ready-for-acceptance\",\"ready-for-docs\",\"rework-needed\",\"backlog\",\"blocked\"
-        ] | index(\$x)))) as \$states |
-        (\$states[0] // (.state | ascii_downcase)) as \$state |
-        \"#\(.number)\t\(.title)\t\(\$state)\t\(\$role)\t\(\$prio)\""
+    jq -r --arg wanted "${F[state]:-}" "${_TRACKER_GITHUB_JQ} ${query}" <<<"$raw"
 }
 
 tracker_github_view_issue() {
@@ -286,24 +295,13 @@ tracker_github_view_issue() {
     n="$(_tracker_github_strip_id "${F[id]}")"
 
     local raw
-    raw="$(gh issue view "$n" --repo "$repo" --json title,body,labels,state 2>&1)" || {
-        tracker_log_error "tracker_github_view_issue" "issue #$n not found: $raw"
+    raw="$(gh issue view "$n" --repo "$repo" --json title,body,labels,state)" || {
+        tracker_log_error "tracker_github_view_issue" "issue #$n not found"
         return 1
     }
-    printf '%s\n' "$raw" | jq -r '
-        (.labels | map(.name)) as $L |
-        ($L | map(select(startswith("role-"))) | .[0] // "-" | sub("^role-";"")) as $role |
-        ($L | (
-            if   index("priority-high")   then "high"
-            elif index("priority-medium") then "medium"
-            elif index("priority-low")    then "low"
-            else "-" end)) as $prio |
-        ($L | map(select(. as $x | [
-            "needs-grooming","ready-for-dev","in-progress","ready-for-qa",
-            "ready-for-acceptance","ready-for-docs","rework-needed","backlog","blocked"
-        ] | index($x))) | .[0] // (.state | ascii_downcase)) as $state |
-        "TITLE: \(.title)\nSTATE: \($state)\nROLE:  \($role)\nPRIORITY: \($prio)\nLABELS: \($L | join(","))\n---\n\(.body)"
-    '
+    jq -r "${_TRACKER_GITHUB_JQ}"'
+        "TITLE: \(.title)\nSTATE: \(state_name)\nROLE:  \(role)\nPRIORITY: \(priority)\nLABELS: \(names | join(","))\n---\n\(.body)"
+    ' <<<"$raw"
 }
 
 tracker_github_view_issue_comments() {
@@ -311,12 +309,12 @@ tracker_github_view_issue_comments() {
     tracker_require_flag "tracker_github_view_issue_comments" "id" "${F[id]:-}" || return 1
     local repo n; repo="$(_tracker_github_repo)" || return 2
     n="$(_tracker_github_strip_id "${F[id]}")"
-    local raw
-    raw="$(gh issue view "$n" --repo "$repo" --comments 2>&1)" || {
+    # Not `--comments`: it also asks for the retired classic projects, and older gh versions fail on that.
+    gh issue view "$n" --repo "$repo" --json comments \
+        --jq '.comments[] | "--- \(.author.login // "unknown") @ \(.createdAt)\n\(.body)\n"' || {
         tracker_log_error "tracker_github_view_issue_comments" "issue #$n not found"
         return 1
     }
-    printf '%s\n' "$raw"
 }
 
 tracker_github_create_issue() {
@@ -354,20 +352,17 @@ tracker_github_create_issue() {
     local args=(--repo "$repo" --title "${F[title]}" --body "${F[body]}" --label "$label_csv")
 
     local url n
-    url="$(gh issue create "${args[@]}" 2>&1)" || {
+    url="$(gh issue create "${args[@]}")" || {
         tracker_log_error "tracker_github_create_issue" "gh issue create failed: $url"
         return 1
     }
-    n="$(printf '%s\n' "$url" | grep -oE '/issues/[0-9]+' | tail -1 | grep -oE '[0-9]+')"
+    n="${url##*/issues/}"; n="${n//[!0-9]/}"
     if [[ -z "$n" ]]; then
         tracker_log_error "tracker_github_create_issue" \
             "could not parse issue number from gh output: $url"
         return 1
     fi
-    if [[ -n "${GH_PROJECT_NUMBER:-}" && -n "${GH_OWNER:-}" ]]; then
-        gh project item-add "${GH_PROJECT_NUMBER}" --owner "${GH_OWNER}" --url "$url" >/dev/null 2>&1 || \
-            tracker_log_error "tracker_github_create_issue" "issue #$n created but project item-add failed (continuing)"
-    fi
+    _tracker_github_add_to_board "tracker_github_create_issue" "$n" "$url" "${F[state]}" "${F[role]}"
     printf '#%s\n' "$n"
 }
 
@@ -468,6 +463,14 @@ tracker_github_transition() {
         }
     fi
 
+    # `done` has no label: the issue is closed.
+    if [[ "$to_state" == "done" ]]; then
+        gh issue close "$n" --repo "$repo" >/dev/null || {
+            tracker_log_error "tracker_github_transition" "gh issue close failed"
+            return 1
+        }
+    fi
+
     # Update project board if configured.
     _tracker_github_apply_board "$n" "$to_state" "$to_role" "" "${F[qa-cycle]:-}" || return 1
 }
@@ -482,7 +485,7 @@ tracker_github_set_qa_cycle() {
     # Replace the qa-cycle-* label.
     local cur
     cur="$(gh issue view "$n" --repo "$repo" --json labels \
-              --jq '[.labels[].name] | map(select(startswith("qa-cycle-"))) | join(",")' 2>&1)" || {
+              --jq '[.labels[].name] | map(select(startswith("qa-cycle-") and . != "qa-cycle-'"${F[cycle]}"'")) | join(",")')" || {
         tracker_log_error "tracker_github_set_qa_cycle" "issue #$n not found"
         return 1
     }
@@ -506,24 +509,11 @@ tracker_github_set_qa_cycle() {
 tracker_github_close_issue() {
     declare -A F; tracker_parse_flags F "$@" || return $?
     tracker_require_flag "tracker_github_close_issue" "id" "${F[id]:-}" || return 1
-    local repo n; repo="$(_tracker_github_repo)" || return 2
-    n="$(_tracker_github_strip_id "${F[id]}")"
-    local args=(--repo "$repo")
-    [[ -n "${F[comment]:-}" ]] && args+=(--comment "${F[comment]}")
-    local err
-    err="$(gh issue close "$n" "${args[@]}" 2>&1)" || {
-        tracker_log_error "tracker_github_close_issue" "gh issue close failed: $err"
-        return 1
-    }
-    if _tracker_github_project_configured; then
-        local item_id pipeline_done
-        item_id="$(_tracker_github_item_id "$n")"
-        pipeline_done="${GH_PIPELINE_DONE:-}"
-        if [[ -n "$item_id" && -n "$pipeline_done" ]]; then
-            _tracker_github_set_field "$item_id" "${GH_FIELD_PIPELINE}" \
-                "$pipeline_done" Pipeline || return 1
-        fi
+    if [[ -n "${F[comment]:-}" ]]; then
+        tracker_github_comment_issue --id "${F[id]}" --body "${F[comment]}" || return $?
     fi
+    # shellcheck disable=SC1010  # 'done' is a state name here, not the loop keyword
+    tracker_github_transition --id "${F[id]}" --to-state done
 }
 
 tracker_github_block_issue() {
@@ -532,23 +522,24 @@ tracker_github_block_issue() {
     local repo n; repo="$(_tracker_github_repo)" || return 2
     n="$(_tracker_github_strip_id "${F[id]}")"
 
-    # Capture current role label as the previous role.
-    local cur_role
-    cur_role="$(gh issue view "$n" --repo "$repo" --json labels \
-                  --jq '[.labels[].name] | map(select(startswith("role-"))) | .[0] // ""' 2>&1)" || {
+    local labels cur_role
+    labels="$(gh issue view "$n" --repo "$repo" --json labels --jq '[.labels[].name] | join(",")')" || {
         tracker_log_error "tracker_github_block_issue" "issue #$n not found"
         return 1
     }
+    cur_role="$(tr ',' '\n' <<<"$labels" | grep -m1 '^role-')"
 
     if [[ -n "${F[comment]:-}" ]]; then
         tracker_github_comment_issue --id "$n" --body "${F[comment]}" || return 1
     fi
-    # Sentinel comment so unblock can restore the role without external state.
-    tracker_github_comment_issue --id "$n" \
-        --body "<!-- tracker:previous-role=${cur_role#role-} -->" || return 1
+    if [[ ",${labels}," != *",blocked,"* ]]; then
+        # Sentinel comment so unblock can restore the role without external state.
+        tracker_github_comment_issue --id "$n" \
+            --body "<!-- tracker:previous-role=${cur_role#role-} -->" || return 1
+    fi
 
     local edit_args=(--repo "$repo" --add-label "blocked,role-human")
-    [[ -n "$cur_role" ]] && edit_args+=(--remove-label "$cur_role")
+    [[ -n "$cur_role" && "$cur_role" != "role-human" ]] && edit_args+=(--remove-label "$cur_role")
     gh issue edit "$n" "${edit_args[@]}" >/dev/null || {
         tracker_log_error "tracker_github_block_issue" "gh issue edit failed"
         return 1
@@ -565,10 +556,8 @@ tracker_github_unblock_issue() {
     local to_role="${F[to-role]:-}"
     if [[ -z "$to_role" ]]; then
         # Read the most recent sentinel comment.
-        to_role="$(gh issue view "$n" --repo "$repo" --comments \
-                    --jq '.comments | map(.body) | reverse | .[] |
-                          capture("tracker:previous-role=(?<r>[a-z]+)")? .r' 2>/dev/null \
-                  | head -n1)"
+        to_role="$(gh issue view "$n" --repo "$repo" --json comments \
+                    --jq '[.comments[].body | capture("tracker:previous-role=(?<r>[a-z]+)") | .r] | last // ""')"
     fi
     if [[ -z "$to_role" ]]; then
         tracker_log_error "tracker_github_unblock_issue" \
@@ -581,13 +570,13 @@ tracker_github_unblock_issue() {
         return 1
     }
 
-    gh issue edit "$n" --repo "$repo" \
-        --remove-label "blocked,role-human" \
-        --add-label "$to_role_lbl" >/dev/null || {
+    local remove="blocked"
+    [[ "$to_role" != "human" ]] && remove+=",role-human"
+    gh issue edit "$n" --repo "$repo" --remove-label "$remove" --add-label "$to_role_lbl" >/dev/null || {
         tracker_log_error "tracker_github_unblock_issue" "gh issue edit failed"
         return 1
     }
-    # Pipeline restoration is left to the caller's next tracker_transition.
+    # The board leaves "Blocked" with the caller's next tracker_transition (process/PROCESS.md §5).
 }
 
 tracker_github_capture_backlog_item() {
@@ -599,19 +588,16 @@ tracker_github_capture_backlog_item() {
     local args=(--repo "$repo" --title "${F[title]}" --body "${F[body]}" \
                 --label "backlog,role-human")
     local url n
-    url="$(gh issue create "${args[@]}" 2>&1)" || {
+    url="$(gh issue create "${args[@]}")" || {
         tracker_log_error "tracker_github_capture_backlog_item" "gh issue create failed: $url"
         return 1
     }
-    n="$(printf '%s\n' "$url" | grep -oE '/issues/[0-9]+' | tail -1 | grep -oE '[0-9]+')"
+    n="${url##*/issues/}"; n="${n//[!0-9]/}"
     [[ -n "$n" ]] || {
         tracker_log_error "tracker_github_capture_backlog_item" "could not parse issue number"
         return 1
     }
-    if [[ -n "${GH_PROJECT_NUMBER:-}" && -n "${GH_OWNER:-}" ]]; then
-        gh project item-add "${GH_PROJECT_NUMBER}" --owner "${GH_OWNER}" --url "$url" >/dev/null 2>&1 || \
-            tracker_log_error "tracker_github_capture_backlog_item" "issue #$n created but project item-add failed (continuing)"
-    fi
+    _tracker_github_add_to_board "tracker_github_capture_backlog_item" "$n" "$url" "backlog" "human"
     printf '#%s\n' "$n"
 }
 

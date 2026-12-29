@@ -248,9 +248,9 @@ PM appends rejection notes to task file
 
 ### Block / Unblock contract
 
-When an agent is blocked by ambiguity it calls `tracker_block_issue --id N --comment "..."`. The dispatcher sets the state to `blocked` and the role to `human`, and writes a sentinel comment (`<!-- tracker:previous-role=swe -->` or similar) recording the role that was active before the block.
+When an agent is blocked by ambiguity it calls `tracker_block_issue --id N --comment "..."`. The dispatcher sets the state to `blocked` and the role to `human`, and records the role that was active before the block (a hidden comment in the file and GitHub modes, a `previous-role-*` tag in Azure mode). A blocked task leaves its queue: `tracker_list_issues --state ready-for-dev` no longer shows it, `--state blocked` does.
 
-When the human answers and the orchestrator (or a future agent) calls `tracker_unblock_issue --id N`, the dispatcher reads the sentinel and restores the previous **role** — but it does **not** restore the previous state. The work item is left in an in-between condition until the caller issues a follow-up `tracker_transition --id N --to-state <next>`.
+When the human answers and the orchestrator (or a future agent) calls `tracker_unblock_issue --id N`, the dispatcher restores the previous **role** — but it does **not** restore the previous state. The work item is left in an in-between condition until the caller issues a follow-up `tracker_transition --id N --to-state <next>`.
 
 **Rule:** every `tracker_unblock_issue` call must be immediately followed by a `tracker_transition --to-state` so the work item lands on a real pipeline state. The orchestrator and any agent that performs unblocks must follow this two-call sequence; otherwise the kanban / queue shows a work item with `role-<X>` but no state tag, and `/execute`'s state-based scan will skip it.
 

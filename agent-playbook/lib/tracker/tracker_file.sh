@@ -105,6 +105,26 @@ _tracker_file_path_state() {
     esac
 }
 
+_tracker_file_shown_state() {
+    # The state people and queues see: a blocked task is out of its queue, wherever its file is.
+    local state; state="$(_tracker_file_path_state "$1")"
+    if [[ "$state" != "done" && "$state" != "rejected" ]] && grep -q '^<!-- tracker:blocked=true -->' "$1"; then
+        state="blocked"
+    fi
+    printf '%s\n' "$state"
+}
+
+_tracker_file_priority() {
+    # "Priority: high", or "## Priority" with the value on the next line. Anything else,
+    # such as the "high | medium | low" of an unfilled template, is medium.
+    awk '
+        tolower($0) ~ /^(## )?priority/ { sub(/^[^:]*:?/, ""); if ($0 ~ /[A-Za-z]/) { print; exit } found = 1; next }
+        found && /[^[:space:]]/ { print; exit }
+    ' "$1" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z' ' ' | awk '
+        { for (i = 1; i <= NF; i++) if ($i ~ /^(high|medium|low)$/) { n++; value = $i } }
+        END { print (n == 1 ? value : "medium") }'
+}
+
 _tracker_file_marked_state() {
     # The state recorded in an .in-progress.md file; empty for a file written
     # before the marker existed, or whose marker names no such state.
@@ -163,7 +183,9 @@ tracker_file_list_issues() {
 
     # Build the list of paths to consider based on state filter.
     local paths=()
-    if [[ -n "$state_filter" ]]; then
+    if [[ "$state_filter" == "blocked" ]]; then
+        paths+=("${root}"/*.md)
+    elif [[ -n "$state_filter" ]]; then
         local suffix
         suffix="$(_tracker_file_state_to_suffix "$state_filter")" || {
             tracker_log_error "tracker_file_list_issues" "unknown state '$state_filter'"
@@ -189,14 +211,15 @@ tracker_file_list_issues() {
         # the H1 title from the file body for display.
         title="$(grep -m1 -E '^# ' "$p" 2>/dev/null | sed -E 's/^# (Task: )?//')"
         [[ -z "$title" ]] && title="${base}"
-        state="$(_tracker_file_path_state "$p")"
+        state="$(_tracker_file_shown_state "$p")"
+        if [[ -n "$state_filter" && "$state" != "$state_filter" && ( "$state" == "blocked" || "$state_filter" == "blocked" ) ]]; then
+            continue
+        fi
         # A file without a marker may be in any of the states that share its suffix.
         if [[ -n "$state_filter" && "$state" != "$state_filter" && -n "$(_tracker_file_marked_state "$p")" ]]; then
             continue
         fi
-        priority="$(grep -m1 -iE '^(priority|## priority)' "$p" 2>/dev/null \
-                    | sed -E 's/.*: *//;s/^## priority *//I' | tr '[:upper:]' '[:lower:]' \
-                    | grep -oE 'high|medium|low' || echo "medium")"
+        priority="$(_tracker_file_priority "$p")"
         # Search filter (case-insensitive substring on file body).
         # awk is used instead of `grep -iqF`: Git-Bash's grep aborts on
         # certain inputs in this codepath, so we cannot rely on it.
@@ -219,6 +242,8 @@ tracker_file_list_issues() {
         printf '%d\n' "${#matches[@]}"
         return 0
     fi
+
+    (( ${#matches[@]} > 0 )) || return 0
 
     # Default sort: priority then number.
     local sort_mode="${F[sort]:-priority,number}"
@@ -243,12 +268,11 @@ tracker_file_view_issue() {
     }
     local title state
     title="$(grep -m1 -E '^# ' "$path" | sed -E 's/^# (Task: )?//')"
-    state="$(_tracker_file_path_state "$path")"
+    state="$(_tracker_file_shown_state "$path")"
     printf 'TITLE: %s\n' "$title"
     printf 'STATE: %s\n' "$state"
     printf 'ROLE:  %s\n' "$(_tracker_file_role_for_state "$state")"
-    printf 'PRIORITY: %s\n' "$(grep -m1 -iE '^priority' "$path" | sed -E 's/.*: *//' \
-                                | tr '[:upper:]' '[:lower:]' | grep -oE 'high|medium|low' || echo medium)"
+    printf 'PRIORITY: %s\n' "$(_tracker_file_priority "$path")"
     printf -- '---\n'
     cat "$path"
 }
@@ -282,7 +306,7 @@ tracker_file_view_issue_comments() {
     }
     local title state
     title="$(grep -m1 -E '^# ' "$path" | sed -E 's/^# (Task: )?//')"
-    state="$(_tracker_file_path_state "$path")"
+    state="$(_tracker_file_shown_state "$path")"
     printf 'TITLE: %s\n' "$title"
     printf 'STATE: %s\n' "$state"
     printf -- '---\n'

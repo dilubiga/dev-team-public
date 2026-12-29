@@ -196,7 +196,7 @@ def test_create_issue_invokes_az_with_tags_and_priority(az_sandbox):
     fields_idx = argv.index("--fields")
     assert argv[fields_idx + 1].startswith("System.Tags=")
     tags_csv = argv[fields_idx + 1].split("=", 1)[1]
-    tag_set = set(tags_csv.split(","))
+    tag_set = set(tags_csv.split("; "))
     assert {"needs-grooming", "role-pm", "priority-high", "type-feature"} <= tag_set
     assert argv[fields_idx + 2] == "Microsoft.VSTS.Common.Priority=1"
 
@@ -230,7 +230,7 @@ def test_comment_issue_posts_to_rest_api(az_sandbox):
     assert len(posts) == 1
     argv = posts[0]
     uri = argv[argv.index("--uri") + 1]
-    assert "/_apis/wit/workitems/7/comments" in uri
+    assert "/_apis/wit/workItems/7/comments" in uri
     payload = json.loads(argv[argv.index("--body") + 1])
     assert payload == {"text": body}
 
@@ -260,7 +260,7 @@ def test_transition_groom_to_ready_for_dev_swaps_tags(az_sandbox):
     fields_idx = argv.index("--fields")
     tags_field = argv[fields_idx + 1]
     assert tags_field.startswith("System.Tags=")
-    tag_set = set(tags_field.split("=", 1)[1].split(","))
+    tag_set = set(tags_field.split("=", 1)[1].split("; "))
     # State and role swapped; priority/type preserved.
     assert "needs-grooming" not in tag_set
     assert "role-pm" not in tag_set
@@ -293,7 +293,7 @@ def test_transition_with_qa_cycle_adds_qa_cycle_tag(az_sandbox):
     updates = calls_matching(az_calls(log), ["boards", "work-item", "update"])
     assert len(updates) == 1
     tags_field = updates[0][updates[0].index("--fields") + 1]
-    tag_set = set(tags_field.split("=", 1)[1].split(","))
+    tag_set = set(tags_field.split("=", 1)[1].split("; "))
     assert "ready-for-qa" in tag_set
     assert "role-qa" in tag_set
     assert "qa-cycle-1" in tag_set
@@ -315,7 +315,10 @@ def test_transition_propagates_az_failure(az_sandbox):
 
 
 def test_close_issue_calls_update_state_closed(az_sandbox):
-    env, log, _, _ = az_sandbox
+    env, log, responses, _ = az_sandbox
+    write_responses(responses, {
+        "boards work-item show": json.dumps({"id": 5, "fields": {"System.Tags": "ready-for-docs; type-infra"}}),
+    })
     cp = run_tracker(env, "tracker_close_issue", "--id", "5", "--comment", "Done.")
     assert cp.returncode == 0, cp.stderr
 
@@ -329,7 +332,7 @@ def test_close_issue_calls_update_state_closed(az_sandbox):
     assert payload["text"] == "Done."
 
     updates = calls_matching(az_calls(log), ["boards", "work-item", "update"])
-    closes = [u for u in updates if "--state" in u and u[u.index("--state") + 1] == "Closed"]
+    closes = [u for u in updates if "System.State=Closed" in u and "System.Tags=type-infra" in u]
     assert len(closes) == 1
     assert closes[0][closes[0].index("--id") + 1] == "5"
 
@@ -356,7 +359,7 @@ def test_list_issues_state_filter_invokes_wiql_query(az_sandbox):
     queries = calls_matching(az_calls(log), ["boards", "query"])
     assert len(queries) == 1
     wiql = queries[0][queries[0].index("--wiql") + 1]
-    assert "[System.Tags] CONTAINS WORDS 'needs-grooming'" in wiql
+    assert "[System.Tags] CONTAINS 'needs-grooming'" in wiql
     assert "[System.State] <> 'Closed'" in wiql
 
 
@@ -372,7 +375,7 @@ def test_unknown_to_state_returns_exit_1(az_sandbox):
     assert "unknown to-state" in cp.stderr
 
 
-def test_block_then_unblock_uses_sentinel_to_restore_role(az_sandbox):
+def test_block_keeps_the_role_to_restore_in_a_tag(az_sandbox):
     env, log, responses, _ = az_sandbox
     write_responses(responses, {
         "boards work-item show": json.dumps({
@@ -387,11 +390,11 @@ def test_block_then_unblock_uses_sentinel_to_restore_role(az_sandbox):
         c for c in calls_matching(az_calls(log), ["rest"])
         if "--method" in c and c[c.index("--method") + 1] == "POST"
     ]
-    # User comment + sentinel comment.
-    assert len(rest_posts) == 2
+    assert len(rest_posts) == 1
     bodies = [json.loads(c[c.index("--body") + 1])["text"] for c in rest_posts]
-    assert any("tracker:previous-role=swe" in b for b in bodies)
-    assert any(b == "need clarification" for b in bodies)
+    assert bodies == ["need clarification"]
+    update = calls_matching(az_calls(log), ["boards", "work-item", "update"])[0]
+    assert "System.Tags=priority-high; blocked; role-human; previous-role-swe" in update
 
 
 WORK_ITEM = {"id": 9, "fields": {"System.Title": "Lorem", "System.Description": "Ipsum", "System.State": "Active",

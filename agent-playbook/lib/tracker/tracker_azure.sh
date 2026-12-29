@@ -136,11 +136,13 @@ _tracker_azure_default_role_for_state() {
 #   Agile (default):  AZ_STATE_NEW=New      AZ_STATE_ACTIVE=Active
 #                     AZ_STATE_RESOLVED=Resolved  AZ_STATE_CLOSED=Closed
 #   Scrum:            AZ_STATE_NEW=New      AZ_STATE_ACTIVE=Committed
-#                     AZ_STATE_RESOLVED=Done      AZ_STATE_CLOSED=Done
+#                     AZ_STATE_RESOLVED=Committed AZ_STATE_CLOSED=Done
 #   CMMI:             AZ_STATE_NEW=Proposed AZ_STATE_ACTIVE=Active
 #                     AZ_STATE_RESOLVED=Resolved  AZ_STATE_CLOSED=Closed
 #   Basic:            AZ_STATE_NEW=To\ Do   AZ_STATE_ACTIVE=Doing
 #                     AZ_STATE_RESOLVED=Doing     AZ_STATE_CLOSED=Done
+#
+# AZ_STATE_CLOSED must differ from the three others: a closed item leaves every queue.
 #
 # Verify your project's actual state names with:
 #   az boards work-item show --id <existing-id> -o json | jq '.fields["System.State"]'
@@ -164,32 +166,64 @@ _tracker_azure_system_state() {
 # ── Low-level az wrappers ───────────────────────────────────────────────────
 
 _tracker_azure_az() {
-    # Run an `az` command with --org and --project applied where useful.
-    # Caller passes the subcommand and any extra args.
-    local org_url
+    # Run an `az boards` command on the configured organization. `show` and `update`
+    # find a work item by its id alone and refuse --project.
+    local org_url; org_url="$(_tracker_azure_org_url)" || return 2
+    local scope=(--org "$org_url")
+    case "$*" in
+        "boards work-item create "*|"boards query "*) scope+=(--project "${AZ_PROJECT}") ;;
+    esac
+    az "$@" "${scope[@]}" --only-show-errors
+}
+
+_tracker_azure_comments() {
+    # Call the comments API of a work item. Args: <method> <id> [<az rest args>...]
+    # --resource is Azure DevOps' own application id: without it `az rest` sends no token.
+    local org_url project
     org_url="$(_tracker_azure_org_url)" || return 2
-    az "$@" --org "${org_url}" --project "${AZ_PROJECT}"
+    project="$(jq -rn --arg name "${AZ_PROJECT}" '$name | @uri')"
+    az rest --method "$1" --resource 499b84ac-1321-427f-aa17-267ca6975798 \
+        --uri "${org_url}/${project}/_apis/wit/workItems/$2/comments?api-version=7.1-preview.4" \
+        --only-show-errors "${@:3}"
 }
 
 _tracker_azure_get_tags() {
-    # Print the comma-separated System.Tags string for a work item.
-    local id="$1"
-    _tracker_azure_az boards work-item show --id "$id" --output json \
-        | jq -r '.fields["System.Tags"] // ""'
+    # Print the System.Tags string of a work item ("a; b"). Fails when it cannot be read:
+    # an empty answer would make the next update erase the item's tags.
+    local raw
+    raw="$(_tracker_azure_az boards work-item show --id "$1" --output json)" || return 1
+    jq -er '.fields | ."System.Tags" // ""' <<<"$raw"
 }
 
-_tracker_azure_set_tags() {
-    # Replace System.Tags wholesale with the given semicolon-or-comma list.
-    # ADO returns tags joined by "; "; az accepts either.
-    local id="$1" tags_csv="$2"
-    _tracker_azure_az boards work-item update --id "$id" \
-        --fields "System.Tags=${tags_csv}" --output none
+_tracker_azure_update() {
+    # Set fields in one call, so tags and board column never disagree.
+    # Args: <id> <"Field=value">...
+    _tracker_azure_az boards work-item update --id "$1" --fields "${@:2}" --output none
 }
+
+_tracker_azure_tag_named() {
+    # Print the first tag that matches an extended regular expression.
+    tr ',;' '\n' <<<"$1" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' | grep -m1 -E "$2"
+}
+
+# jq helpers shared by list and view. A closed item is done, whatever tag stays on it.
+_TRACKER_AZURE_JQ='
+    def tags: (.fields["System.Tags"] // "") | split(";") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""));
+    def role: tags | map(select(startswith("role-"))) | .[0] // "-" | sub("^role-"; "");
+    def number: .fields["Microsoft.VSTS.Common.Priority"] // 4;
+    def priority: ["-", "high", "medium", "low"][number] // "-";
+    def state_name: tags as $tags | .fields["System.State"] as $state
+        | if $state == $closed then "done"
+          else ($tags | map(select(IN("needs-grooming", "ready-for-dev", "in-progress", "ready-for-qa",
+                "ready-for-acceptance", "ready-for-docs", "rework-needed", "backlog", "blocked"))) | .[0])
+               // ($state | ascii_downcase) end;
+'
 
 _tracker_azure_compute_tag_target() {
     # Strip state/role/qa-cycle tags from the current set, keeping
     # priority-* and type-* and any unrecognised tags. Then append the new
-    # state, role, and qa-cycle tags. Echoes the resulting comma-separated list.
+    # state, role, and qa-cycle tags. Echoes the list the way Azure DevOps writes it: "a; b".
+    # previous-role-* lives as long as the item is blocked.
     local current="$1" new_state_tag="$2" new_role_tag="$3" new_qa_tag="$4"
     awk -v cur="$current" \
         -v st="$new_state_tag" -v ro="$new_role_tag" -v qa="$new_qa_tag" '
@@ -205,13 +239,14 @@ _tracker_azure_compute_tag_target() {
                 if (t ~ /^(needs-grooming|ready-for-dev|in-progress|ready-for-qa|ready-for-acceptance|ready-for-docs|rework-needed|backlog|blocked)$/) continue
                 if (t ~ /^role-/) continue
                 if (t ~ /^qa-cycle-/) continue
+                if (t ~ /^previous-role-/ && st != "blocked") continue
                 out[++out_n] = t
             }
             if (st != "") out[++out_n] = st
             if (ro != "") out[++out_n] = ro
             if (qa != "") out[++out_n] = qa
             sep = ""
-            for (i = 1; i <= out_n; i++) { printf "%s%s", sep, out[i]; sep = "," }
+            for (i = 1; i <= out_n; i++) { printf "%s%s", sep, out[i]; sep = "; " }
             print ""
         }'
 }
@@ -222,11 +257,11 @@ tracker_azure_list_issues() {
     declare -A F; tracker_parse_flags F "$@" || return $?
     _tracker_azure_check_config || return 2
 
-    # Build a WIQL query; tags use CONTAINS WORDS. Closed items only when
+    # Build a WIQL query; tags only know CONTAINS, and the state is checked again below. Closed items only when
     # state=done is explicitly requested.
     local closed_state="${AZ_STATE_CLOSED:-Closed}"
     local where=""
-    where+="[System.TeamProject] = '${AZ_PROJECT}'"
+    where+="[System.TeamProject] = '${AZ_PROJECT//\'/\'\'}'"
 
     if [[ -n "${F[state]:-}" ]]; then
         if [[ "${F[state]}" == "done" ]]; then
@@ -236,7 +271,7 @@ tracker_azure_list_issues() {
                 tracker_log_error "tracker_azure_list_issues" "unknown state '${F[state]}'"
                 return 1
             }
-            [[ -n "$tag" ]] && where+=" AND [System.Tags] CONTAINS WORDS '$tag'"
+            [[ -n "$tag" ]] && where+=" AND [System.Tags] CONTAINS '$tag'"
             where+=" AND [System.State] <> '${closed_state}'"
         fi
     else
@@ -247,14 +282,14 @@ tracker_azure_list_issues() {
             tracker_log_error "tracker_azure_list_issues" "unknown role '${F[role]}'"
             return 1
         }
-        where+=" AND [System.Tags] CONTAINS WORDS '$rtag'"
+        where+=" AND [System.Tags] CONTAINS '$rtag'"
     fi
     if [[ -n "${F[priority]:-}" ]]; then
         local ptag; ptag="$(_tracker_azure_priority_tag "${F[priority]}")" || {
             tracker_log_error "tracker_azure_list_issues" "unknown priority '${F[priority]}'"
             return 1
         }
-        where+=" AND [System.Tags] CONTAINS WORDS '$ptag'"
+        where+=" AND [System.Tags] CONTAINS '$ptag'"
     fi
     if [[ -n "${F[search]:-}" ]]; then
         # Naive title contains; WIQL string escapes single quotes by doubling.
@@ -265,41 +300,21 @@ tracker_azure_list_issues() {
     local wiql="SELECT [System.Id], [System.Title], [System.State], [System.Tags], [Microsoft.VSTS.Common.Priority] FROM WorkItems WHERE ${where} ORDER BY [System.Id]"
 
     local raw
-    raw="$(_tracker_azure_az boards query --wiql "$wiql" --output json 2>&1)" || {
-        tracker_log_error "tracker_azure_list_issues" "az boards query failed: $raw"
+    raw="$(_tracker_azure_az boards query --wiql "$wiql" --output json)" || {
+        tracker_log_error "tracker_azure_list_issues" "az boards query failed"
         return 1
     }
 
+    # `az boards query` prints nothing at all when no item matches.
+    local query='map(select($wanted == "" or state_name == $wanted))'
     if [[ -n "${F[count]:-}" ]]; then
-        printf '%s\n' "$raw" | jq -r 'length'
-        return 0
-    fi
-
-    local sort_mode="${F[sort]:-priority,number}"
-    local jq_sort
-    if [[ "$sort_mode" == "number" ]]; then
-        jq_sort='sort_by(.id)'
+        query+=' | length'
     else
-        jq_sort='sort_by(
-            (.fields["Microsoft.VSTS.Common.Priority"] // 4),
-            .id
-        )'
+        [[ "${F[sort]:-priority,number}" == "number" ]] && query+=' | sort_by(.id)' \
+            || query+=' | sort_by(number, .id)'
+        query+=' | .[] | "#\(.id)\t\(.fields["System.Title"])\t\(state_name)\t\(role)\t\(priority)"'
     fi
-
-    printf '%s\n' "$raw" | jq -r "${jq_sort} | .[] |
-        (.fields[\"System.Tags\"] // \"\") as \$tags_str |
-        (\$tags_str | split(\"; \") | map(select(length > 0))) as \$tags |
-        (\$tags | map(select(. as \$x | [
-            \"needs-grooming\",\"ready-for-dev\",\"in-progress\",\"ready-for-qa\",
-            \"ready-for-acceptance\",\"ready-for-docs\",\"rework-needed\",\"backlog\",\"blocked\"
-        ] | index(\$x))) | .[0] // (.fields[\"System.State\"] | ascii_downcase)) as \$state |
-        (\$tags | map(select(startswith(\"role-\"))) | .[0] // \"-\" | sub(\"^role-\";\"\")) as \$role |
-        ((.fields[\"Microsoft.VSTS.Common.Priority\"] // 4) | (
-            if . == 1 then \"high\"
-            elif . == 2 then \"medium\"
-            elif . == 3 then \"low\"
-            else \"-\" end)) as \$prio |
-        \"#\(.id)\t\(.fields[\"System.Title\"])\t\(\$state)\t\(\$role)\t\(\$prio)\""
+    jq -r --arg wanted "${F[state]:-}" --arg closed "$closed_state" "${_TRACKER_AZURE_JQ} ${query}" <<<"${raw:-[]}"
 }
 
 tracker_azure_view_issue() {
@@ -309,24 +324,13 @@ tracker_azure_view_issue() {
     local n; n="$(_tracker_azure_strip_id "${F[id]}")"
 
     local raw
-    raw="$(_tracker_azure_az boards work-item show --id "$n" --output json 2>&1)" || {
-        tracker_log_error "tracker_azure_view_issue" "work item #$n not found: $raw"
+    raw="$(_tracker_azure_az boards work-item show --id "$n" --output json)" || {
+        tracker_log_error "tracker_azure_view_issue" "work item #$n not found"
         return 1
     }
-    printf '%s\n' "$raw" | jq -r '
-        (.fields["System.Tags"] // "" | split("; ") | map(select(length > 0))) as $tags |
-        ($tags | map(select(startswith("role-"))) | .[0] // "-" | sub("^role-";"")) as $role |
-        ((.fields["Microsoft.VSTS.Common.Priority"] // 4) | (
-            if . == 1 then "high"
-            elif . == 2 then "medium"
-            elif . == 3 then "low"
-            else "-" end)) as $prio |
-        ($tags | map(select(. as $x | [
-            "needs-grooming","ready-for-dev","in-progress","ready-for-qa",
-            "ready-for-acceptance","ready-for-docs","rework-needed","backlog","blocked"
-        ] | index($x))) | .[0] // (.fields["System.State"] | ascii_downcase)) as $state |
-        "TITLE: \(.fields["System.Title"])\nSTATE: \($state)\nROLE:  \($role)\nPRIORITY: \($prio)\nTAGS: \($tags | join(","))\n---\n\(.fields["System.Description"] // "")"
-    '
+    jq -r --arg closed "${AZ_STATE_CLOSED:-Closed}" "${_TRACKER_AZURE_JQ}"'
+        "TITLE: \(.fields["System.Title"])\nSTATE: \(state_name)\nROLE:  \(role)\nPRIORITY: \(priority)\nTAGS: \(tags | join(","))\n---\n\(.fields["System.Description"] // "")"
+    ' <<<"$raw"
 }
 
 tracker_azure_view_issue_comments() {
@@ -335,16 +339,10 @@ tracker_azure_view_issue_comments() {
     _tracker_azure_check_config || return 2
     local n; n="$(_tracker_azure_strip_id "${F[id]}")"
 
-    # `az boards work-item show --expand all` includes discussion if available;
-    # comments live behind the work-item-tracking REST API. We use `az rest`
-    # for portability.
-    local org_url
-    org_url="$(_tracker_azure_org_url)" || return 2
+    # `az boards` has no command for the discussion of a work item: use its REST API.
     local raw
-    raw="$(az rest --method GET \
-        --uri "${org_url}/${AZ_PROJECT}/_apis/wit/workitems/${n}/comments?api-version=7.1-preview.4" \
-        --output json 2>&1)" || {
-        tracker_log_error "tracker_azure_view_issue_comments" "az rest failed: $raw"
+    raw="$(_tracker_azure_comments GET "$n" --output json)" || {
+        tracker_log_error "tracker_azure_view_issue_comments" "az rest failed"
         return 1
     }
     printf '%s\n' "$raw" | jq -r '.comments[]? |
@@ -377,7 +375,7 @@ tracker_azure_create_issue() {
         return 1
     }
 
-    local tags="$state_tag,$role_tag,$prio_tag,$type_tag"
+    local tags="$state_tag; $role_tag; $prio_tag; $type_tag"
     local sys_state; sys_state="$(_tracker_azure_system_state "${F[state]}")"
     local wi_type; wi_type="$(_tracker_azure_default_work_item_type)"
     local area_path; area_path="$(_tracker_azure_default_area_path)"
@@ -392,8 +390,8 @@ tracker_azure_create_issue() {
     [[ -n "${AZ_ITERATION_PATH:-}" ]] && args+=(--iteration "${AZ_ITERATION_PATH}")
 
     local out
-    out="$(_tracker_azure_az boards work-item create "${args[@]}" --output json 2>&1)" || {
-        tracker_log_error "tracker_azure_create_issue" "az boards work-item create failed: $out"
+    out="$(_tracker_azure_az boards work-item create "${args[@]}" --output json)" || {
+        tracker_log_error "tracker_azure_create_issue" "az boards work-item create failed"
         return 1
     }
     local n; n="$(printf '%s\n' "$out" | jq -r '.id')"
@@ -404,8 +402,9 @@ tracker_azure_create_issue() {
     # Set System.State if it differs from the default new-item state.
     local default_new_state="${AZ_STATE_NEW:-New}"
     if [[ -n "$sys_state" && "$sys_state" != "$default_new_state" ]]; then
-        _tracker_azure_az boards work-item update --id "$n" \
-            --fields "System.State=${sys_state}" --output none || true
+        _tracker_azure_update "$n" "System.State=${sys_state}" \
+            || tracker_log_error "tracker_azure_create_issue" \
+                "#$n created, but the board refuses the state '${sys_state}': check AZ_STATE_* in project.env (continuing)"
     fi
     printf '#%s\n' "$n"
 }
@@ -419,17 +418,10 @@ tracker_azure_comment_issue() {
     fi
     _tracker_azure_check_config || return 2
     local n; n="$(_tracker_azure_strip_id "${F[id]}")"
-    local org_url; org_url="$(_tracker_azure_org_url)" || return 2
 
-    # POST to /comments REST endpoint. Body is JSON.
-    local payload
-    payload="$(jq -n --arg text "${F[body]}" '{text: $text}')"
-    local err
-    err="$(az rest --method POST \
-        --uri "${org_url}/${AZ_PROJECT}/_apis/wit/workitems/${n}/comments?api-version=7.1-preview.4" \
-        --headers "Content-Type=application/json" \
-        --body "$payload" --output none 2>&1)" || {
-        tracker_log_error "tracker_azure_comment_issue" "comment POST failed: $err"
+    _tracker_azure_comments POST "$n" --headers "Content-Type=application/json" \
+        --body "$(jq -n --arg text "${F[body]}" '{text: $text}')" --output none || {
+        tracker_log_error "tracker_azure_comment_issue" "comment POST failed"
         return 1
     }
 }
@@ -466,13 +458,8 @@ tracker_azure_transition() {
     target="$(_tracker_azure_compute_tag_target "$cur" "$state_tag" "$role_tag" "$qa_tag")"
     sys_state="$(_tracker_azure_system_state "$to_state")"
 
-    # az boards work-item update accepts multiple --fields key=value pairs.
-    local update_args=(--id "$n" --fields "System.Tags=${target}")
-    [[ -n "$sys_state" ]] && update_args+=("System.State=${sys_state}")
-
-    local err
-    err="$(_tracker_azure_az boards work-item update "${update_args[@]}" --output none 2>&1)" || {
-        tracker_log_error "tracker_azure_transition" "az boards work-item update failed: $err"
+    _tracker_azure_update "$n" "System.Tags=${target}" "System.State=${sys_state}" || {
+        tracker_log_error "tracker_azure_transition" "az boards work-item update failed"
         return 1
     }
 }
@@ -492,15 +479,12 @@ tracker_azure_set_qa_cycle() {
     # The compute helper drops state and role tags; preserve them by re-injecting
     # the current values from the work item.
     local keep_state keep_role
-    keep_state="$(printf '%s' "$cur" | tr ',;' '\n' \
-        | awk '{gsub(/^[[:space:]]+|[[:space:]]+$/,"")} $0 ~ /^(needs-grooming|ready-for-dev|in-progress|ready-for-qa|ready-for-acceptance|ready-for-docs|rework-needed|backlog|blocked)$/ {print; exit}')"
-    keep_role="$(printf '%s' "$cur" | tr ',;' '\n' \
-        | awk '{gsub(/^[[:space:]]+|[[:space:]]+$/,"")} /^role-/ {print; exit}')"
+    keep_state="$(_tracker_azure_tag_named "$cur" '^(needs-grooming|ready-for-dev|in-progress|ready-for-qa|ready-for-acceptance|ready-for-docs|rework-needed|backlog|blocked)$')"
+    keep_role="$(_tracker_azure_tag_named "$cur" '^role-')"
     target="$(_tracker_azure_compute_tag_target "$cur" "$keep_state" "$keep_role" "qa-cycle-${F[cycle]}")"
 
-    local err
-    err="$(_tracker_azure_set_tags "$n" "$target" 2>&1)" || {
-        tracker_log_error "tracker_azure_set_qa_cycle" "tag update failed: $err"
+    _tracker_azure_update "$n" "System.Tags=${target}" || {
+        tracker_log_error "tracker_azure_set_qa_cycle" "tag update failed"
         return 1
     }
 }
@@ -508,19 +492,11 @@ tracker_azure_set_qa_cycle() {
 tracker_azure_close_issue() {
     declare -A F; tracker_parse_flags F "$@" || return $?
     tracker_require_flag "tracker_azure_close_issue" "id" "${F[id]:-}" || return 1
-    _tracker_azure_check_config || return 2
-    local n; n="$(_tracker_azure_strip_id "${F[id]}")"
-
     if [[ -n "${F[comment]:-}" ]]; then
-        tracker_azure_comment_issue --id "$n" --body "${F[comment]}" || return 1
+        tracker_azure_comment_issue --id "${F[id]}" --body "${F[comment]}" || return $?
     fi
-    local closed_state="${AZ_STATE_CLOSED:-Closed}"
-    local err
-    err="$(_tracker_azure_az boards work-item update --id "$n" \
-        --state "$closed_state" --output none 2>&1)" || {
-        tracker_log_error "tracker_azure_close_issue" "close failed: $err"
-        return 1
-    }
+    # shellcheck disable=SC1010  # 'done' is a state name here, not the loop keyword
+    tracker_azure_transition --id "${F[id]}" --to-state done
 }
 
 tracker_azure_block_issue() {
@@ -529,27 +505,25 @@ tracker_azure_block_issue() {
     _tracker_azure_check_config || return 2
     local n; n="$(_tracker_azure_strip_id "${F[id]}")"
 
-    local cur cur_role
+    local cur cur_role target
     cur="$(_tracker_azure_get_tags "$n")" || {
         tracker_log_error "tracker_azure_block_issue" "work item #$n not found"
         return 1
     }
-    cur_role="$(printf '%s' "$cur" | tr ',;' '\n' \
-        | awk '{gsub(/^[[:space:]]+|[[:space:]]+$/,"")} /^role-/ {print; exit}')"
-
     if [[ -n "${F[comment]:-}" ]]; then
         tracker_azure_comment_issue --id "$n" --body "${F[comment]}" || return 1
     fi
-    # Sentinel comment so unblock can restore the role without external state.
-    tracker_azure_comment_issue --id "$n" \
-        --body "<!-- tracker:previous-role=${cur_role#role-} -->" || return 1
-
-    local target
     target="$(_tracker_azure_compute_tag_target "$cur" "blocked" "role-human" "")"
-    _tracker_azure_set_tags "$n" "$target" || return 1
-    local new_state="${AZ_STATE_NEW:-New}"
-    _tracker_azure_az boards work-item update --id "$n" \
-        --fields "System.State=${new_state}" --output none || true
+    # A tag keeps the role to restore. Not a hidden comment: Azure DevOps comments are HTML,
+    # where <!-- … --> may not survive.
+    cur_role="$(_tracker_azure_tag_named "$cur" '^role-')"
+    if [[ -n "$cur_role" && -z "$(_tracker_azure_tag_named "$cur" '^blocked$')" ]]; then
+        target+="; previous-${cur_role}"
+    fi
+    _tracker_azure_update "$n" "System.Tags=${target}" "System.State=${AZ_STATE_NEW:-New}" || {
+        tracker_log_error "tracker_azure_block_issue" "az boards work-item update failed"
+        return 1
+    }
 }
 
 tracker_azure_unblock_issue() {
@@ -558,17 +532,14 @@ tracker_azure_unblock_issue() {
     _tracker_azure_check_config || return 2
     local n; n="$(_tracker_azure_strip_id "${F[id]}")"
 
-    local to_role="${F[to-role]:-}"
+    local cur to_role="${F[to-role]:-}"
+    cur="$(_tracker_azure_get_tags "$n")" || {
+        tracker_log_error "tracker_azure_unblock_issue" "work item #$n not found"
+        return 1
+    }
     if [[ -z "$to_role" ]]; then
-        # Read the most recent sentinel comment from REST.
-        local org_url comments_json
-        org_url="$(_tracker_azure_org_url)" || return 2
-        comments_json="$(az rest --method GET \
-            --uri "${org_url}/${AZ_PROJECT}/_apis/wit/workitems/${n}/comments?api-version=7.1-preview.4&\$expand=all" \
-            --output json 2>/dev/null)"
-        to_role="$(printf '%s' "$comments_json" \
-            | jq -r '.comments | reverse | map(.text) | .[] | capture("tracker:previous-role=(?<r>[a-z]+)")? | .r // empty' \
-            | head -n1)"
+        to_role="$(_tracker_azure_tag_named "$cur" '^previous-role-')"
+        to_role="${to_role#previous-role-}"
     fi
     if [[ -z "$to_role" ]]; then
         tracker_log_error "tracker_azure_unblock_issue" \
@@ -579,14 +550,12 @@ tracker_azure_unblock_issue() {
         tracker_log_error "tracker_azure_unblock_issue" "unknown to-role '$to_role'"
         return 1
     }
-
-    local cur target
-    cur="$(_tracker_azure_get_tags "$n")" || return 1
-    # Drop "blocked" state tag and "role-human"; re-attach restored role.
-    # Compute helper always replaces state+role, so leave state empty (caller
-    # should issue a tracker_transition next to set the new state).
-    target="$(_tracker_azure_compute_tag_target "$cur" "" "$role_tag" "")"
-    _tracker_azure_set_tags "$n" "$target" || return 1
+    # No state tag: the caller's next tracker_transition sets it.
+    _tracker_azure_update "$n" \
+        "System.Tags=$(_tracker_azure_compute_tag_target "$cur" "" "$role_tag" "")" || {
+        tracker_log_error "tracker_azure_unblock_issue" "az boards work-item update failed"
+        return 1
+    }
 }
 
 tracker_azure_capture_backlog_item() {
@@ -602,13 +571,13 @@ tracker_azure_capture_backlog_item() {
         --title "${F[title]}"
         --description "${F[body]}"
         --area "$area_path"
-        --fields "System.Tags=backlog,role-human"
+        --fields "System.Tags=backlog; role-human"
     )
     [[ -n "${AZ_ITERATION_PATH:-}" ]] && args+=(--iteration "${AZ_ITERATION_PATH}")
 
     local out
-    out="$(_tracker_azure_az boards work-item create "${args[@]}" --output json 2>&1)" || {
-        tracker_log_error "tracker_azure_capture_backlog_item" "create failed: $out"
+    out="$(_tracker_azure_az boards work-item create "${args[@]}" --output json)" || {
+        tracker_log_error "tracker_azure_capture_backlog_item" "create failed"
         return 1
     }
     local n; n="$(printf '%s\n' "$out" | jq -r '.id')"
@@ -639,16 +608,11 @@ tracker_azure_promote_backlog_item() {
         tracker_log_error "tracker_azure_promote_backlog_item" "work item #$n not found"
         return 1
     }
-    # Replace state (was "backlog") with "needs-grooming", role to "role-pm",
-    # and ensure priority tag is present (priority-* is preserved by
-    # _tracker_azure_compute_tag_target if already present; re-insert otherwise).
-    target="$(_tracker_azure_compute_tag_target "$cur" "needs-grooming" "role-pm" "")"
-    case ",$target," in
-        *",priority-high,"*|*",priority-medium,"*|*",priority-low,"*) : ;;
-        *) target="${target},${prio_tag}" ;;
-    esac
-
-    _tracker_azure_set_tags "$n" "$target" || return 1
-    _tracker_azure_az boards work-item update --id "$n" \
-        --fields "Microsoft.VSTS.Common.Priority=${prio_num}" --output none || true
+    # Replace state (was "backlog") with "needs-grooming", role with "role-pm", and any older priority.
+    cur="$(sed -E 's/priority-(high|medium|low)//g' <<<"$cur")"
+    target="$(_tracker_azure_compute_tag_target "$cur" "needs-grooming" "role-pm" ""); ${prio_tag}"
+    _tracker_azure_update "$n" "System.Tags=${target}" "Microsoft.VSTS.Common.Priority=${prio_num}" || {
+        tracker_log_error "tracker_azure_promote_backlog_item" "az boards work-item update failed"
+        return 1
+    }
 }

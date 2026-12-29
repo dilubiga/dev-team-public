@@ -289,7 +289,8 @@ def test_close_issue_calls_gh_close_and_sets_pipeline_done(gh_sandbox):
     calls = gh_calls(log)
     close = [c for c in calls if c[:2] == ["issue", "close"]]
     assert len(close) == 1
-    assert close[0][close[0].index("--comment") + 1] == "Done."
+    comments = [c for c in calls if c[:2] == ["issue", "comment"]]
+    assert [c[c.index("--body") + 1] for c in comments] == ["Done."]
 
     pipe = [c for c in calls if c[:2] == ["project", "item-edit"]
             and "--single-select-option-id" in c
@@ -381,7 +382,7 @@ def test_new_issue_is_added_to_the_board_by_number(gh_sandbox, args):
     create = [c for c in gh_calls(log) if c[:2] == ["issue", "create"]][0]
     add = [c for c in gh_calls(log) if c[:2] == ["project", "item-add"]]
     assert "--project" not in create
-    assert add == [["project", "item-add", "1", "--owner", "testowner", "--url", url]]
+    assert add == [["project", "item-add", "1", "--owner", "testowner", "--url", url, "--format", "json"]]
 
 
 def test_board_lookup_reads_past_the_first_30_items(gh_sandbox):

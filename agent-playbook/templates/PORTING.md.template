@@ -69,7 +69,7 @@ The agents read these fields:
 - [ ] `## Architecture` — directory layout
 - [ ] `## Non-obvious Conventions` — project-specific constraints and task dependencies (formerly `## Domain-Specific Rules` and `## Dependencies Between Tasks`)
 - [ ] `## QA Standards` — domain-specific rules (this section is **mandatory**; the tester agent fails the task if it's missing or empty). `init-project.sh` injected the template you chose; customise it.
-- [ ] `### Task Tracker` — `tracker:` field (`file`, `github-issues`, or `azure-boards`). `.claude/env.sh` reads this line and exports `TRACKER_BACKEND` automatically; you do not set it by hand. **Note:** `azure-boards` has all 12 verbs implemented in `lib/tracker/tracker_azure.sh`, but the surrounding bootstrap (init-azure-tracker script, `AZ_*` variables in `project.env.template`, on-call agent Azure branch, AZURE-TRACKER-GUIDE) is not yet shipped — only `file` and `github-issues` are bootstrappable end-to-end via `init-project.sh`.
+- [ ] `### Task Tracker` — `tracker:` field (`file`, `github-issues`, or `azure-boards`). `.claude/env.sh` reads this line and exports `TRACKER_BACKEND` automatically; you do not set it by hand. For `azure-boards`, `scripts/azdo-setup.sh` prepares the project and `scripts/init-azure-tracker.sh` checks it (§4-AZ). `scripts/tracker-trial.sh` then walks one test ticket through every state.
 - [ ] `### GitHub Project` — fill in `github_project_action`, `github_project_number`, `project:`, `repo:` if using GitHub Issues mode
 - [ ] `### Agent Variant` — `github` or `file`
 
@@ -87,7 +87,7 @@ These explanations used to live as comments inside `CLAUDE.md`; they moved here 
 
 **`execute_budget_usd`** — the most one `/execute` may spend (default: 40). A role reserves its own ceiling before it starts (10 $ for the software-engineer), so leave room for `max_parallel` roles. `dev_team batch.py status` shows what is left.
 
-**`tracker`** — `file` (default), `github-issues`, or `azure-boards`. `.claude/env.sh` reads this line and exports `TRACKER_BACKEND` automatically. NB: `azure-boards` has all 12 verbs implemented in `lib/tracker/tracker_azure.sh`, but the surrounding bootstrap (init-azure-tracker script, AZ_* env vars in project.env, on-call agent Azure branch) is not yet shipped — only `file` and `github-issues` are bootstrappable end-to-end via `init-project.sh`.
+**`tracker`** — `file` (default), `github-issues`, or `azure-boards`. `.claude/env.sh` reads this line and exports `TRACKER_BACKEND` automatically. For `azure-boards`, `scripts/azdo-setup.sh` prepares the project and `scripts/init-azure-tracker.sh` checks it (§4-AZ). `scripts/tracker-trial.sh` then walks one test ticket through every state.
 
 **GitHub Project (github-issues mode).** Fill in BEFORE running the On-Call agent to initialise the repo.
 - `github_project_action`: `create` | `link` | (blank to skip)
@@ -276,7 +276,7 @@ the override per-project and survives re-bootstraps:
 # Scrum:
 export AZ_STATE_NEW="New"
 export AZ_STATE_ACTIVE="Committed"
-export AZ_STATE_RESOLVED="Done"
+export AZ_STATE_RESOLVED="Committed"   # never the closed state: the task would leave every queue
 export AZ_STATE_CLOSED="Done"
 
 # CMMI:

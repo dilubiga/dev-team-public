@@ -43,6 +43,7 @@ class Breaker:
     """The history of one task."""
 
     def __init__(self, root: Path, label: str) -> None:
+        label = re.sub(r"^issue-0+(?=\d)", "issue-", label)  # the file tracker writes #001: same task as issue-1
         name = re.sub(r"[^A-Za-z0-9_-]", "_", label)[:60]
         if name != label:  # two labels must never share a file
             name += "-" + hashlib.sha256(label.encode()).hexdigest()[:8]

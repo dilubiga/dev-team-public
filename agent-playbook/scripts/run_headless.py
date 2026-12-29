@@ -358,6 +358,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ["--allowedTools", *args.allowed_tools] if args.allowed_tools else [])
     if args.agent and not AGENT_NAME.fullmatch(args.agent):
         parser.error(f"--agent takes a name such as tester or dev-team:tester, not a path: {args.agent}")
+    args.label = re.sub(r"^issue-0+(?=\d)", "issue-", args.label)  # the file tracker writes #001: one name per task
     workdir = Path.cwd()
     if args.task_worktree:
         if not re.fullmatch(r"issue-\d+", args.label):

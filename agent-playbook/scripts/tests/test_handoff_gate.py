@@ -16,6 +16,7 @@ sys.path.insert(0, str(PLAYBOOK / "hooks"))
 
 import run_headless
 from evidence_log import counts, covers_everything
+from handoff_gate import Gate
 from run_headless import RunConfig, RunRecord, run
 
 SWE, QA = "software-engineer", "tester"
@@ -329,3 +330,9 @@ def test_a_question_needs_no_proof_but_the_files_are_checked(agent: Agent) -> No
 def test_compiled_files_are_not_code(agent: Agent) -> None:
     late = lambda: agent.write("src/__pycache__/a.cpython-312.pyc", "x")
     assert agent.play(SWE, DONE, lambda: agent.write("src/a.py", "A = 2\n"), agent.tests, late).status == "ok"
+
+
+def test_the_file_trackers_number_is_the_same_task(project: Path) -> None:
+    """Seen with real agents: with issue-001, the tests of issue_1.py were not found, so not required either."""
+    assert Gate.start(QA, project, "issue-001").issue == Gate.start(QA, project, "issue-1").issue == "1"
+    assert Gate.start(QA, project, "issue-100").issue == "100"

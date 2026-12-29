@@ -64,6 +64,8 @@
 17. **Essai d'un `/execute` complet (issue #12)** : lancé le 2026-12-28 au soir sur Linux, en cours. `scripts/demos/execute_trial.py prepare` crée un projet jetable avec un ticket, `report` résume l'essai. Budget : 3,75 $ pour les rôles, imposés par `batch.py`, et environ 1,25 $ pour la session, à surveiller avec `/cost`.
     - Constat : avec les plafonds par défaut, un `execute_budget_usd` sous 10 $ ne lance jamais le software-engineer (code 7). Le projet d'essai baisse les plafonds dans sa copie. À décider : les rendre réglables par projet.
     - Trouvé et corrigé avant la première ligne de code : `batch.py start` échouait dans la sandbox (elle pose un faux fichier sur `.claude/batch`, protégé par une règle `Edit`); les réponses aux questions du QA n'arrivaient jamais à `spec_to_tests.py`, qui reposait les mêmes; son coût n'entrait pas dans le budget; le PM ne donnait pas la signature des types existants.
+    - En suivi par fichiers, les tickets s'écrivent `#001`. Lancé avec `issue-001`, le lanceur cherchait `issue_001.py` : il refusait les tests écrits, et un `QA PASS` n'aurait plus exigé les tests d'acceptation. `issue-001` et `issue-1` sont maintenant la même tâche.
+    - Le testeur a validé un gamma sans racine de T, parce que le ticket ne donnait que T = 1 : relire les tests d'acceptation avec un code faux en tête.
     - `execute_trial.py refresh` met à jour l'équipe du projet d'essai sans toucher au ticket ni au budget.
 
 ## Pas vérifié

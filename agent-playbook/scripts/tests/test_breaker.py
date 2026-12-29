@@ -176,3 +176,8 @@ def test_an_untrusted_folder_is_not_the_fault_of_the_task(task: Task) -> None:
     for _ in range(2):  # nothing was refused: the folder explains nothing
         assert "not trusted" in task.play(SWE, **ERROR).warnings[0]
     assert stopped(task)
+
+
+def test_the_file_trackers_number_is_the_same_task(tmp_path: Path) -> None:
+    assert Breaker(tmp_path, "issue-007").file == Breaker(tmp_path, "issue-7").file
+    assert Breaker(tmp_path, "issue-70").file != Breaker(tmp_path, "issue-7").file

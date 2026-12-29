@@ -60,7 +60,7 @@ def configs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[RunConfig]:
     monkeypatch.setattr(run_headless, "IS_PLUGIN", False)  # as copied in a project; test_plugin.py has the plugin
     seen: list[RunConfig] = []
 
-    def fake_run(_prompt: str, cfg: RunConfig, _cwd: Path, _log: Path) -> tuple[RunRecord, str]:
+    def fake_run(_prompt: str, cfg: RunConfig, *_: object) -> tuple[RunRecord, str]:
         seen.append(cfg)
         return RunRecord("", "", cfg.agent, cfg.model, (), "ok", 0, (), 0.0, 1, 0.0, "", ""), "done"
 

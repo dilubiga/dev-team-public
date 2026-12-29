@@ -11,7 +11,11 @@
     "excludedCommands": [
       "tracker_*",
       "dev_team spec_to_tests.py *",
-      "dev_team run_headless.py *"
+      "dev_team run_headless.py *",
+      "dev_team task_worktrees.py open *",
+      "dev_team task_worktrees.py review *",
+      "dev_team task_worktrees.py commit *",
+      "dev_team task_worktrees.py integrate *"
     ],
     "credentials": {
       "envVars": [
@@ -151,7 +155,10 @@
       "Bash(curl *)",
       "Bash(wget *)",
       "Bash(*run_headless.py*)",
-      "Bash(*breaker.py*reset*)"
+      "Bash(*breaker.py*reset*)",
+      "Bash(*batch.py*start*)",
+      "Bash(*task_worktrees.py*commit*)",
+      "Bash(*task_worktrees.py*integrate*)"
     ],
     "deny": [
       "Bash(git push --force *)",
@@ -202,6 +209,7 @@
       "Edit(./.claude/write-scopes.json)",
       "Edit(./.claude/evidence/**)",
       "Edit(./.claude/breaker/**)",
+      "Edit(./.claude/batch/**)",
       "Edit(./.github/CODEOWNERS)",
       "Edit(./.mcp.json)",
       "Edit(./CLAUDE.md)",

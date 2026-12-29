@@ -39,7 +39,13 @@ Before starting, verify:
 
 6. **Check the starting point.** If `git status --porcelain` is empty, run `dev_team verify.py`. On `KO`, stop before launching anyone: print `EXECUTE BLOCKED: the project is already red`, with the reasons. QA would blame the next task for them. If there are changes in progress, skip this step.
 
-7. **Scan the backlog:**
+7. **Open the budget** of this `/execute`, once, never again before the end:
+   ```bash
+   dev_team batch.py start
+   ```
+   The human approves it: this is the most the whole `/execute` may spend (`execute_budget_usd` in `CLAUDE.md`).
+
+8. **Scan the backlog:**
    ```bash
    for state in needs-grooming ready-for-dev in-progress rework-needed \
                 ready-for-qa ready-for-acceptance ready-for-docs; do
@@ -95,7 +101,7 @@ Stop.
 
 ### Step 2 — For each issue in the batch, run the pipeline
 
-Process issues sequentially within a batch (not in parallel).
+Read `max_parallel` from `CLAUDE.md` (default: 1). At 1, process the issues one after the other, in this checkout. Above 1, first read **Several tasks at once**, below: it changes where the commands of this step run.
 
 **Launching a role.** Always by name, through `run_headless.py`: it applies the role's turn and dollar limits, waits for the end, and prints the agent's final message. A run can last longer than the Bash tool's 10-minute maximum: start it with `run_in_background: true` and wait for it to finish before the next step. Read the exit code before the markers below:
 
@@ -107,6 +113,7 @@ Process issues sequentially within a batch (not in parallel).
 | 3 | Blocked, or a tool call was refused | If the SWE or QA asked a question, ask the PM first (below). Otherwise skip the issue and report the reasons, even if the output also has a success marker |
 | 4 | Another model answered | Stop and tell the human |
 | 5 | Handoff refused: no evidence behind the result, or files changed out of the role's scope | Stop this issue (below), whatever the output or the tracker says |
+| 7 | Held: the budget has no room for this run, or no place was free in time. Nothing was run | For the budget: launch nothing more, let the running roles finish, show `dev_team batch.py status`, and ask the human. Only they open a new budget. For a place: launch it again |
 | 6 | The task is stopped: sent back 3 times, or 2 failed runs in a row of the same role. Nothing was run | Stop this issue (below) and go to the next one |
 
 **A question from the SWE or QA** (exit 3, the only reason is `the answer says …`, and the issue has a new `## Agent Questions` comment). Ask the PM before the human, **once** per launch of the role:
@@ -346,6 +353,37 @@ tracker_close_issue --id {NUMBER} --comment "Implemented, documented, and commit
 ```
 
 **Never `git push` without explicit human instruction. Never.**
+
+---
+
+### Several tasks at once (`max_parallel` above 1)
+
+Each task gets its own worktree and its own branch. Everything in Step 2 stays true, with these differences:
+
+1. **Open the worktree** before the first role that needs the code (2a, 2c or 2d). Grooming (2b) needs none.
+   ```bash
+   dev_team task_worktrees.py open --issue {NUMBER}   # prints its path
+   ```
+   Exit 3: the main checkout has unfinished work. Finish those tasks one at a time, here, as with `max_parallel: 1`.
+2. **Launch every role there**, with `--task-worktree` and the same label:
+   ```bash
+   dev_team run_headless.py --agent software-engineer --label issue-{NUMBER} --task-worktree \
+     "Implement issue #{NUMBER}"
+   ```
+   Start the roles of different issues in the background, then handle each one as it ends. The launcher makes the extra ones wait: never more than `max_parallel` at once, never two in the same checkout. Within one issue, the steps keep their order.
+3. **Run the team's scripts there**: `dev_team task_worktrees.py run --issue {NUMBER} acceptance.py check --issue {NUMBER}`, and likewise `acceptance.py finish` and `verify.py`. For the reviewer's diff: `dev_team task_worktrees.py review --issue {NUMBER}`. To show the human the changes: `git -C <path> diff HEAD`. The two commits (approval of the acceptance tests, then the final one) go on the task's branch:
+   ```bash
+   dev_team task_worktrees.py commit --issue {NUMBER} -m "[ISSUE-{NUMBER}] <description>" <files>
+   ```
+4. **Skip the SWE worktree handoff**: the work stays in the task's worktree until it is committed.
+5. **Ask the human one question at a time**, and name the issue. The other tasks go on meanwhile.
+6. **After the final commit** (2g), before closing the issue:
+   ```bash
+   dev_team task_worktrees.py integrate --issue {NUMBER}
+   ```
+   It brings in what the other tasks committed, runs `verify.py` on the result, then moves this checkout to it. Exit 4 (two tasks changed the same lines) or 5 (red once put together): the main checkout has not moved. Block the issue with the message and show it to the human. Do not merge by hand.
+
+Do not edit files in a task's worktree, nor commit in the main checkout, while tasks are in progress.
 
 ---
 

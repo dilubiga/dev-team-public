@@ -54,7 +54,7 @@ ACCEPTANCE = "tests/acceptance/"
 REFERENCE = re.compile(r"(?<![\w/.:\\-])((?:[\w.-]+/)*[\w-][\w.-]*\.(?:py|pyi|ipynb|md|toml|cfg|ini|json|ya?ml|sh|txt)):(\d+)")
 CLAIM = re.compile(r"\bTests: (\d+) passed\b")
 # Written by the team's own tools on behalf of any role.
-TOOLING = ("tracker/", "logs/", ".claude/evidence/", ".claude/breaker/", ".claude/handoff/", ".claude/review/", ".claude/worktrees/",
+TOOLING = ("tracker/", "logs/", ".claude/evidence/", ".claude/breaker/", ".claude/batch/", ".claude/handoff/", ".claude/review/", ".claude/worktrees/",
            ".claude/model-log.jsonl")
 SUPPRESSION = re.compile(r"#\s*(?:noqa|type:\s*ignore|pyright:\s*ignore|pragma:\s*no cover)|"
                          r"\b(?:pytest\.(?:mark\.)?|unittest\.)(?:skip|skipif|skipIf|skipUnless|xfail|importorskip)\b")

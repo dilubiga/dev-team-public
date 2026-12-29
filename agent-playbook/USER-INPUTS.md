@@ -74,6 +74,8 @@ table above.
 | `## Commands` | How to run the project, run tests, lint, format (pre-filled with the `${PYTEST}` / `${RUFF}` defaults) |
 | `## QA Standards` | Auto-injected from one of the four QA standard templates if `init-project.sh` created CLAUDE.md fresh; otherwise paste from `.claude/templates/qa-standards/<template>.md` |
 | `### Batch Size` (`batch_size:`) | How many tasks `/execute` processes per batch; default `2` |
+| `max_parallel:` | How many agents work at once; default `1`. Above 1, each task gets its own git worktree |
+| `execute_budget_usd:` | The most one `/execute` may spend; default `40`. A role starts only if its own ceiling still fits |
 | `### Task Tracker` (`tracker:`) | `file` (default), `github-issues`, or `azure-boards` (verbs implemented; not yet bootstrappable end-to-end via `init-project.sh`) |
 | `### GitHub Project` block (`github_project_action`, `github_project_name`, `github_project_number`) | Only fill in when using `github-issues` mode and BEFORE running the on-call agent for repo init |
 | `<!-- project: [OWNER]/N -->` and `<!-- repo: [OWNER]/[REPO_NAME] -->` | Replace `[OWNER]`, `N`, `[REPO_NAME]` with real values once known (init-project.sh does this for you in `--github` mode) |

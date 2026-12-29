@@ -37,6 +37,7 @@ from _hooklib import (
     UnparseableCommand,
     Verdict,
     emit_pretooluse,
+    in_another_checkout,
     program,
     project_dir,
     read_payload,
@@ -328,6 +329,8 @@ def check_scope(command: str, root: Path, cwd: Path, scope: Scope) -> str | None
                     continue
             else:
                 rel = relative_to_project(target, root, cwd)
+            if rel is None and in_another_checkout(target, root, cwd):
+                return f"`{target}` belongs to another checkout: this task's files are under {root.as_posix()}"
             if rel is None or rel.split("/")[0] in GENERATED or "__pycache__" in rel.split("/"):
                 continue
             reason = scope.refusal(rel)

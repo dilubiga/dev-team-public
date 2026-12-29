@@ -39,11 +39,17 @@
     - Pas de plage de versions : superpowers publie des étiquettes `v7.1.0`, une plage exige `superpowers--v7.1.0`. La marketplace officielle fixe un commit (7.0.2 le 2026-12-28).
     - Coût mesuré par `claude plugin details` : environ 760 tokens par session pour dev-team et 850 pour superpowers, puis 850 à 6 300 par compétence chargée.
     - Sans superpowers, Claude Code désactive aussi dev-team, gardes comprises. Le lanceur échoue alors sans rien lancer.
-13. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+13. **Plusieurs tâches à la fois (issue #15)** : `max_parallel` dans `CLAUDE.md`, 1 par défaut, donc rien ne change sans ce réglage.
+    - Au-dessus de 1, chaque tâche a son worktree et sa branche `task/issue-N`. Le lanceur fait attendre un deuxième agent dans le même dossier.
+    - `task_worktrees.py integrate` fusionne la tâche avec les autres, lance `verify.py`, puis avance le checkout principal. En cas de conflit ou de test rouge, rien ne bouge.
+    - `execute_budget_usd` (40 par défaut) plafonne tout un `/execute`, même en séquence. Chaque run réserve son propre plafond avant de partir.
+    - Essayé avec Haiku : la sandbox garde `.git/worktrees` en lecture seule. Les écritures git passent donc par `task_worktrees.py`, seul autorisé à en sortir. Un agent dans le worktree d'une tâche ne peut pas écrire dans le checkout principal.
+14. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
 - Le plugin installé depuis GitHub (`/plugin install`) et sa mise à jour : seul `--plugin-dir` a été essayé.
 - L'installation automatique de superpowers comme dépendance : essayé avec deux `--plugin-dir` et la version 7.1.0.
+- `/execute` avec plusieurs tâches et de vrais agents : tests automatiques avec un faux Claude seulement.
 - L'appel d'une compétence par un agent dans le mode copie : même outil, non essayé.
 - La migration d'un vrai projet : tests sur des projets créés pour l'occasion.
 - Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.

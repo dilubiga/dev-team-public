@@ -18,6 +18,11 @@ A role of the team must also back its result with evidence: tests that really
 ran, on the final code, and files inside its write scope (handoff_gate.py).
 With a ``--label``, a task that keeps failing is stopped (breaker.py).
 
+Roles started at the same time wait for each other: one agent per checkout,
+``max_parallel`` in all, within the budget of the /execute (batch.py).
+``--task-worktree`` runs the role in the worktree of its task
+(task_worktrees.py); the log, the breaker and the budget stay here.
+
 One line per run goes to ``logs/headless.jsonl``: status, reasons, cost, turns,
 models. The prompt is logged as a hash only.
 
@@ -29,6 +34,7 @@ Exit codes:
     4  the answer came from another model than the one asked for
     5  handoff refused: the result is not backed by evidence, or files out of scope changed
     6  task stopped by its breaker: nothing was run, a human must reset it
+    7  held: no budget left, or no free place in time. Nothing was run
 """
 
 from __future__ import annotations
@@ -53,7 +59,7 @@ LOG = logging.getLogger("run_headless")
 PERMISSION_MODES = ("default", "acceptEdits", "plan", "dontAsk", "auto")
 UNTRUSTED = "has not been trusted"  # Claude Code's own warning, on stderr
 BLOCKED = re.compile(r"^\W*(?:[A-Z]+ )+BLOCKED\b", re.MULTILINE)
-EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4, "unproven": 5, "stopped": 6}
+EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4, "unproven": 5, "stopped": 6, "held": 7}
 
 
 AGENT_NAME = re.compile(r"[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?")
@@ -155,6 +161,7 @@ class RunRecord:
     session_id: str
     prompt_sha256: str
     warnings: tuple[str, ...] = ()
+    cost_known: bool = True
 
 
 def parse_output(stdout: str) -> dict[str, Any] | None:
@@ -222,18 +229,44 @@ def open_breaker(cfg: RunConfig, cwd: Path) -> Any:
     return Breaker(cwd, cfg.label)
 
 
-def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tuple[RunRecord, str]:
-    """Run once. Returns the record (also appended to ``log``) and Claude's answer."""
+def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None, home: Path | None = None,
+        wait_s: float = 7200) -> tuple[RunRecord, str]:
+    """Run once. Returns the record (also appended to ``log``) and Claude's answer.
+
+    A team role waits for its turn first. ``home`` is the main checkout, when ``cwd`` is a task's worktree.
+    """
+    home = home or cwd
+    if role_of(cfg.agent) not in ROLE_LIMITS:
+        return launch(prompt, cfg, cwd, log, home)
+    from batch import Budget, Held, turn
+
+    started = time.monotonic()
+    try:
+        with turn(home, cwd, wait_s):
+            budget = Budget(home)
+            run_id = budget.reserve(cfg.max_budget_usd, cfg.label, role_of(cfg.agent))
+            record, answer = launch(prompt, cfg, cwd, log, home)
+            if run_id and record.cost_known:
+                budget.settle(run_id, record.cost_usd)
+            return record, answer
+    except Held as exc:
+        return finish(prompt, cfg, started, {}, "held", [f"nothing was run: {exc}"], [], log)
+
+
+def launch(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None, home: Path) -> tuple[RunRecord, str]:
+    """Check the breaker, start claude, judge the result."""
     started = time.monotonic()
     env = {**os.environ, "CLAUDE_EXPECTED_MODEL": cfg.model}
+    for name in ("DEV_TEAM_ROOT", "DEV_TEAM_PROJECT"):  # set again by load_env.py, for the folder the agent works in
+        env.pop(name, None)
     data: dict[str, Any] | None = None
     warnings: list[str] = []
     stderr = ""
-    breaker = open_breaker(cfg, cwd)
+    breaker = open_breaker(cfg, home)
     stopped = breaker.why_open() if breaker else ""
     if stopped:
         script = Path(__file__).with_name("breaker.py")
-        script = script.relative_to(cwd) if script.is_relative_to(cwd) else script
+        script = script.relative_to(home) if script.is_relative_to(home) else script
         reset = f"python {shlex.quote(script.as_posix())} reset --label {shlex.quote(cfg.label)}"
         reason = f"nothing was run, {cfg.label} is stopped: {stopped}. A human finds out why, then runs: {reset}"
         return finish(prompt, cfg, started, {}, "stopped", [reason], [], log)
@@ -275,18 +308,20 @@ def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tupl
         stopped = breaker.why_open()
         if stopped:
             warnings = [*warnings, f"{cfg.label} is now stopped: {stopped}"]
-    return finish(prompt, cfg, started, data or {}, status, reasons, warnings, log)
+    return finish(prompt, cfg, started, data or {}, status, reasons, warnings, log,
+                  cost_known="total_cost_usd" in (data or {}))
 
 
 def finish(prompt: str, cfg: RunConfig, started: float, data: dict[str, Any], status: str, reasons: Sequence[str],
-           warnings: Sequence[str], log: Path | None) -> tuple[RunRecord, str]:
+           warnings: Sequence[str], log: Path | None, cost_known: bool = True) -> tuple[RunRecord, str]:
     """Build the record, log it, and return it with the answer."""
     record = RunRecord(
         ts=datetime.now(timezone.utc).isoformat(timespec="seconds"), label=cfg.label, agent=cfg.agent,  # noqa: UP017 (Python 3.10)
         model=cfg.model, models_used=tuple(data.get("modelUsage") or ()), status=status,
         exit_code=EXIT_CODES[status], reasons=tuple(reasons), cost_usd=float(data.get("total_cost_usd") or 0.0),
         num_turns=int(data.get("num_turns") or 0), duration_s=round(time.monotonic() - started, 1),
-        session_id=str(data.get("session_id") or ""), prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest()[:16], warnings=tuple(warnings))
+        session_id=str(data.get("session_id") or ""), prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest()[:16], warnings=tuple(warnings),
+        cost_known=cost_known)
     if log is not None:
         append(log, record)
     return record, str(data.get("result") or "")
@@ -314,6 +349,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--allow-denials", action="store_true", help="a refused tool call is not a failure")
     parser.add_argument("--settings", default="", help="passed to claude")
     parser.add_argument("--allowed-tools", nargs="*", default=[], help="passed to claude")
+    parser.add_argument("--task-worktree", action="store_true", help="run in the worktree of the task named by --label issue-N")
+    parser.add_argument("--wait", type=float, default=7200, help="seconds to wait for a free checkout and a free place")
     parser.add_argument("--log", type=Path, default=Path("logs") / "headless.jsonl")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="run_headless: %(message)s")
@@ -321,6 +358,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         ["--allowedTools", *args.allowed_tools] if args.allowed_tools else [])
     if args.agent and not AGENT_NAME.fullmatch(args.agent):
         parser.error(f"--agent takes a name such as tester or dev-team:tester, not a path: {args.agent}")
+    workdir = Path.cwd()
+    if args.task_worktree:
+        if not re.fullmatch(r"issue-\d+", args.label):
+            parser.error("--task-worktree needs --label issue-N")
+        workdir = workdir / ".claude" / "worktrees" / args.label
+        if not (workdir / ".git").is_file():
+            parser.error(f"{args.label} has no worktree: run `task_worktrees.py open` first")
     limits = ROLE_LIMITS.get(role_of(args.agent))
     if limits:
         args.max_turns = limits.max_turns if args.max_turns is None else args.max_turns
@@ -345,7 +389,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     prompt = args.prompt if args.prompt is not None else sys.stdin.read()
     if not prompt.strip():
         parser.error("empty prompt")
-    record, answer = run(prompt, cfg, Path.cwd(), args.log)
+    record, answer = run(prompt, cfg, workdir, args.log, Path.cwd(), args.wait)
     sys.stdout.write(answer + "\n")
     LOG.info("%s, %d turn(s), %.4f $%s", record.status, record.num_turns, record.cost_usd,
              "".join(f"\n  - {r}" for r in (*record.reasons, *(f"to check: {w}" for w in record.warnings))))

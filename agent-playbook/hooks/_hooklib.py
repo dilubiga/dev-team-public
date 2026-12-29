@@ -91,6 +91,15 @@ def in_plugin(path: str, root: Path, cwd: Path) -> bool:
     return Path(os.path.normpath(cwd / expanded)).is_relative_to(PLUGIN_ROOT)
 
 
+def in_another_checkout(path: str, root: Path, cwd: Path) -> bool:
+    """For an agent whose project is a task's worktree: True for the main checkout and the other tasks."""
+    if root.parent.name != "worktrees" or root.parent.parent.name != ".claude":
+        return False
+    expanded = os.path.expanduser(os.path.expandvars(path))
+    target = Path(os.path.normpath(cwd / expanded))
+    return target.is_relative_to(root.parents[2]) and not target.is_relative_to(root)
+
+
 def team_role(payload: dict[str, Any]) -> str | None:
     """The team role behind this call, or None (main session, another agent).
 

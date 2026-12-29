@@ -43,6 +43,9 @@ class OptionSpec:
     dividend: float = 0.0
 
     def __post_init__(self) -> None:
+        for name in ("spot", "strike", "vol", "maturity", "rate", "dividend"):
+            if not math.isfinite(getattr(self, name)):
+                raise ValueError(f"{name} must be finite, got {getattr(self, name)}")
         for name in ("spot", "strike", "vol", "maturity"):
             if getattr(self, name) <= 0.0:
                 raise ValueError(f"{name} must be > 0, got {getattr(self, name)}")

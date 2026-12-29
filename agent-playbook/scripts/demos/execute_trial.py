@@ -14,7 +14,7 @@ accept the trust prompt, approve the launches and say yes to the commit.
 
 Cost. The roles share ROLES_BUDGET_USD, enforced by batch.py. A run reserves its own
 ceiling first, and the default ceilings (10 $ for the software-engineer) would not fit,
-so this copy of the project gets smaller ones, and sonnet instead of opus. The session
+so this project sets smaller ones in CLAUDE.md, and sonnet instead of opus. The session
 that runs ``/execute`` is outside that budget: Claude Code only takes a dollar limit
 with ``-p``. Watch it with ``/cost``.
 """
@@ -75,17 +75,16 @@ def run(cmd: Sequence[str | Path], cwd: Path) -> str:
     return proc.stdout
 
 
-def lower_caps(launcher: str) -> str:
-    """The text of run_headless.py with CAPS_USD as dollar limits.
-
-    Raises:
-        ValueError: If a role has no line to change, or no cap.
-    """
-    roles = set(re.findall(r'^    "([a-z-]+)": RoleLimits\(', launcher, re.MULTILINE))
-    if roles != set(CAPS_USD):
-        raise ValueError(f"ROLE_LIMITS and CAPS_USD name different roles: {sorted(roles ^ set(CAPS_USD))}")
-    return re.sub(r'^(    "([a-z-]+)": RoleLimits\(\d+, )[\d.]+',
-                  lambda m: f"{m[1]}{CAPS_USD[m[2]]}", launcher, flags=re.MULTILINE)
+def set_ceilings(guide: Path) -> None:
+    """Write CAPS_USD in CLAUDE.md, after execute_budget_usd. Leaves a line that is already there."""
+    text = guide.read_text(encoding="utf-8")
+    if re.search(r"^role_budget_usd:", text, re.MULTILINE):
+        return
+    line = "role_budget_usd: " + ", ".join(f"{role}={usd}" for role, usd in CAPS_USD.items())
+    text, count = re.subn(r"^execute_budget_usd: .*$", lambda m: f"{m[0]}\n{line}", text, flags=re.MULTILINE)
+    if count != 1:
+        raise ValueError("CLAUDE.md must have one execute_budget_usd line")
+    guide.write_text(text, encoding="utf-8", newline="\n")
 
 
 def tune(project: Path) -> None:
@@ -96,8 +95,7 @@ def tune(project: Path) -> None:
     if count != 1:
         raise ValueError("CLAUDE.md must have one batch_size line")
     guide.write_text(text, encoding="utf-8", newline="\n")
-    launcher = project / ".claude" / "scripts" / "run_headless.py"
-    launcher.write_text(lower_caps(launcher.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+    set_ceilings(guide)
     for agent in (project / ".claude" / "agents").glob("*.md"):
         body = agent.read_text(encoding="utf-8")
         agent.write_text(re.sub(r"^model: opus$", "model: sonnet", body, count=1, flags=re.MULTILINE),
@@ -162,9 +160,9 @@ def refresh(project: Path) -> None:
 
     The ticket, the code, the logs, the budget and project.env stay.
     """
-    tracked = run(["git", "status", "--porcelain", "--untracked-files=no", "--", ".claude"], project)
+    tracked = run(["git", "status", "--porcelain", "--untracked-files=no", "--", ".claude", "CLAUDE.md"], project)
     if tracked.strip():
-        raise RuntimeError(f"changes not committed under .claude/, nothing was changed:\n{tracked}")
+        raise RuntimeError(f"changes not committed in .claude/ or CLAUDE.md, nothing was changed:\n{tracked}")
     with tempfile.TemporaryDirectory(prefix="execute-trial-") as tmp:
         new = Path(tmp) / "project"
         shutil.copytree(REPO / "examples" / "bs-demo", new, ignore=shutil.ignore_patterns("__pycache__", ".*_cache"))
@@ -176,7 +174,8 @@ def refresh(project: Path) -> None:
                 shutil.copytree(source, target, dirs_exist_ok=True)
             else:
                 shutil.copy2(source, target)
-    paths = [f".claude/{name}" for name in TEAM_FILES]
+    set_ceilings(project / "CLAUDE.md")  # a trial prepared before this setting existed
+    paths = ["CLAUDE.md", *(f".claude/{name}" for name in TEAM_FILES)]
     if run(["git", "status", "--porcelain", "--", *paths], project).strip():
         run(["git", "add", "--", *paths], project)
         run(["git", "commit", "-qm", "trial: current version of the team", "--", *paths], project)

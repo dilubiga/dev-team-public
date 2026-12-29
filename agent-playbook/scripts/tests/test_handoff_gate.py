@@ -318,8 +318,37 @@ def test_references_are_checked(agent: Agent, project: Path) -> None:
 def test_a_refused_call_is_still_checked(agent: Agent) -> None:
     agent.extra = {"permission_denials": [{"tool_name": "Bash", "tool_input": {"command": "x"}}]}
     assert refused(agent.play(SWE, DONE), "no test run", "refused: Bash")
+
+
+def denied(command: str, tool: str = "Bash") -> dict:
+    return {"permission_denials": [{"tool_name": tool, "tool_input": {"command": command}}]}
+
+
+@pytest.mark.parametrize("command", [  # both seen with real agents, after the work was done
+    'for f in src/a.py; do git show HEAD:$f > "$TMPDIR/$(basename $f)"; echo "== $f HEAD"; done',
+    "cat tests/test_a.py; grep -n -iE 'hull|source' tests/acceptance/issue_1.py tools/make_golden.py"])
+def test_a_refused_command_does_not_stop_proven_work(agent: Agent, command: str) -> None:
+    agent.extra = denied(command)
     record = agent.play(SWE, DONE, lambda: agent.write("src/a.py", "A = 5\n"), agent.tests)
-    assert (record.status, record.exit_code) == ("blocked", 3)
+    assert (record.status, record.exit_code, record.reasons) == ("ok", 0, ())
+    assert any(w.startswith("refused: Bash") for w in record.warnings)
+    assert agent.play("technical-writer", "DOCS DONE: Issue #7").status == "ok"
+
+
+@pytest.mark.parametrize("extra", [
+    denied("git push origin main"), denied("rm -rf build"), denied("tracker_mark_issue_status --id 7 --state done"),
+    denied("cp x tests/golden/a.json"), denied("pip install x"), denied("cat .env"), denied("", "Edit"),
+    {**denied("ls"), "subtype": "error_max_turns"}, {**denied("ls"), "is_error": True}])
+def test_what_still_stops_it(agent: Agent, extra: dict) -> None:
+    agent.extra = extra
+    assert agent.play(SWE, DONE, agent.tests).exit_code != 0
+
+
+def test_unfinished_work_is_still_stopped_and_the_model_still_checked(agent: Agent) -> None:
+    agent.extra = denied("ls | wc")
+    assert agent.play("technical-writer", "I could not finish.").status == "blocked"
+    agent.extra["modelUsage"] = {"claude-haiku-9": {}}
+    assert agent.play("technical-writer", "DOCS DONE: Issue #7").status == "wrong_model"
 
 
 def test_a_question_needs_no_proof_but_the_files_are_checked(agent: Agent) -> None:

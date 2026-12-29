@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -56,3 +57,29 @@ def test_no_frontmatter_hooks(role: str) -> None:
 def test_only_swe_is_isolated() -> None:
     assert {r for r in ROLES if frontmatter(r).get("isolation")} == {"software-engineer"}
     assert frontmatter("software-engineer")["isolation"] == "worktree"
+
+
+PLAYBOOK = AGENTS.parent
+PROMPTS = sorted([*AGENTS.glob("*.md"), *(PLAYBOOK / "rules").glob("*.md"), *(PLAYBOOK / "skills").glob("*/SKILL.md"),
+                  PLAYBOOK / "process" / "PROCESS.md"])
+
+
+@pytest.mark.parametrize("path", PROMPTS, ids=lambda p: p.relative_to(PLAYBOOK).as_posix())
+def test_instructions_give_a_reason_instead_of_shouting(path: Path) -> None:
+    shouted = re.findall(r"\b(?:NEVER|STOP|MUST|ALWAYS|D[Oo] NOT|do NOT)\b", path.read_text(encoding="utf-8"))
+    assert not shouted, f"{path.name}: write a plain sentence with its reason instead of {sorted(set(shouted))}"
+
+
+def test_how_to_call_the_tracker_is_written_once() -> None:
+    rule = (PLAYBOOK / "rules" / "general.md").read_text(encoding="utf-8")
+    assert "Claude Code refuses a quoted text" in rule
+    for role in ROLES:
+        text = (AGENTS / f"{role}.md").read_text(encoding="utf-8")
+        assert "Claude Code refuses a quoted text" not in text
+        if role in {"product-manager", "software-engineer", "tester", "technical-writer"}:
+            assert ".claude/rules/general.md" in text
+
+
+def test_the_retired_key_is_gone() -> None:
+    for path in [*PROMPTS, *(PLAYBOOK / "templates").rglob("*.template"), PLAYBOOK / "scripts" / "init-project.sh"]:
+        assert "agent_variant" not in path.read_text(encoding="utf-8"), path

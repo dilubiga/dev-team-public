@@ -45,7 +45,6 @@ batch_size: 2
 max_parallel: 1
 execute_budget_usd: 40
 tracker: file
-agent_variant: file
 
 ### GitHub Project (github-issues mode only)
 github_project_action:

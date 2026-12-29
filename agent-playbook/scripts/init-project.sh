@@ -536,9 +536,6 @@ if [[ "${USE_GITHUB}" == true ]] && [[ " ${CREATED[*]} " =~ " CLAUDE.md " ]]; th
     # Update tracker mode
     sed -i 's/^tracker: file$/tracker: github-issues/' "${TARGET_DIR}/CLAUDE.md"
 
-    # Switch agent_variant to github
-    sed -i 's/^agent_variant: file$/agent_variant: github/' "${TARGET_DIR}/CLAUDE.md"
-
     # Replace [OWNER]/[REPO_NAME] placeholders in the resolved-references comments
     sed -i "s|\[OWNER\]/N|${OWNER}/<your-project-number>|g" "${TARGET_DIR}/CLAUDE.md"
     sed -i "s|\[OWNER\]/\[REPO_NAME\]|${OWNER}/${REPO_NAME}|g" "${TARGET_DIR}/CLAUDE.md"
@@ -573,9 +570,6 @@ if [[ "${USE_AZURE}" == true ]] && [[ " ${CREATED[*]} " =~ " CLAUDE.md " ]]; the
 
     # Update tracker mode to azure-boards
     sed -i 's/^tracker: file$/tracker: azure-boards/' "${TARGET_DIR}/CLAUDE.md"
-
-    # Switch agent_variant to azure
-    sed -i 's/^agent_variant: file$/agent_variant: azure/' "${TARGET_DIR}/CLAUDE.md"
 
     ok "Configured CLAUDE.md for Azure DevOps Boards mode"
     info "  Fill in azdo_org / azdo_project / azdo_repo in CLAUDE.md"

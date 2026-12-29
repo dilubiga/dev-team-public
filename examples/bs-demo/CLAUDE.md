@@ -92,7 +92,6 @@ If Greeks (delta, gamma, vega, theta, rho) are implemented:
      Meaning of each key and allowed values: .claude/PORTING.md §3. -->
 batch_size: 2
 tracker: file
-agent_variant: file
 
 ### GitHub Project (github-issues mode only)
 github_project_action:

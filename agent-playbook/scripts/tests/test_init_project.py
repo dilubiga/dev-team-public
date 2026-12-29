@@ -139,6 +139,16 @@ def test_existing_code_owners_are_kept(tmp_path: Path) -> None:
     assert not (tmp_path / ".github" / "CODEOWNERS").exists()
 
 
+def test_upgrade_takes_only_the_retired_line_out_of_claude_md(old: Path, tmp_path: Path) -> None:
+    path = old / "CLAUDE.md"
+    path.write_bytes(b"# Mine\r\ntracker: azure-boards\r\nagent_variant: github\r\nbatch_size: 5\r\n")
+    subprocess.run(["git", "add", "-A"], cwd=old, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "x"],
+                   cwd=old, check=True)
+    assert upgrade_project.main([str(old), "--apply", "--reference", str(tmp_path / "ref")]) == 0
+    assert path.read_bytes() == b"# Mine\r\ntracker: azure-boards\r\nbatch_size: 5\r\n"
+
+
 def test_upgrade_needs_a_clean_tree(old: Path, tmp_path: Path) -> None:
     (old / "wip.txt").write_text("x", encoding="utf-8")
     with pytest.raises(SystemExit):

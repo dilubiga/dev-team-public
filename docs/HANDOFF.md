@@ -61,6 +61,8 @@
     - `PROCESS.md` décrit les trois modes de suivi, et le technical-writer dans tous les modes.
 16. ~~**GitHub**~~ : fait le 2026-12-29. Les actions de la CI sont épinglées par SHA. La règle `protect-main` impose une PR et le contrôle `playbook`, et interdit la suppression et le force-push de `main`.
     - Ne pas exiger la relecture des Code Owners tant qu'il n'y a qu'un propriétaire : GitHub interdit d'approuver ses propres PR, plus rien ne pourrait être fusionné. À activer avec un deuxième relecteur.
+17. **Essai d'un `/execute` complet (issue #12)** : préparé le 2026-12-29, pas encore lancé. `scripts/demos/execute_trial.py prepare` crée un projet jetable avec un ticket, `report` résume l'essai. Budget : 3,75 $ pour les rôles, imposés par `batch.py`, et environ 1,25 $ pour la session, à surveiller avec `/cost`.
+    - Constat : avec les plafonds par défaut, un `execute_budget_usd` sous 10 $ ne lance jamais le software-engineer (code 7). Le projet d'essai baisse les plafonds dans sa copie. À décider : les rendre réglables par projet.
 
 ## Pas vérifié
 - Le plugin installé depuis GitHub (`/plugin install`) et sa mise à jour : seul `--plugin-dir` a été essayé.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 import shutil
 import sys
@@ -12,6 +13,7 @@ import pytest
 PLAYBOOK = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PLAYBOOK / "scripts"))
 
+import batch
 import run_headless
 from run_headless import ROLE_LIMITS, RunConfig, RunRecord, agent_model
 
@@ -38,7 +40,7 @@ def test_the_scan_itself(line: str, bad: bool) -> None:
 def test_execute_goes_through_the_wrapper_with_known_roles() -> None:
     text = (PLAYBOOK / "skills" / "execute" / "SKILL.md").read_text(encoding="utf-8")
     assert not re.search(r"^claude ", text, re.MULTILINE)
-    launched = re.findall(r"^dev_team run_headless\.py --agent (\S+)", text, re.MULTILINE)
+    launched = re.findall(r"^\s*(?:\| )?dev_team run_headless\.py --agent (\S+)", text, re.MULTILINE)
     assert set(launched) == {"product-manager", "software-engineer", "qa-reviewer", "tester", "technical-writer"}
 
 
@@ -90,3 +92,45 @@ def test_a_run_without_limits_or_with_a_path_never_starts(argv: list[str], confi
     with pytest.raises(SystemExit) as stop:
         run_headless.main(argv)
     assert stop.value.code == 2 and not configs
+
+
+def test_a_project_sets_its_own_ceilings(configs: list[RunConfig]) -> None:
+    Path("CLAUDE.md").write_text("role_budget_usd: tester=1.5, software-engineer=3  # small tickets\n", encoding="utf-8")
+    run_headless.main(["--agent", "dev-team:tester", "x"])
+    run_headless.main(["--agent", "tester", "--max-budget-usd", "0.1", "x"])
+    assert [c.max_budget_usd for c in configs] == [1.5, 0.1]
+
+
+@pytest.mark.parametrize("value", ["testr=1", "tester", "tester=0", "tester=-1", "tester=1,5", "tester=nan"])
+def test_a_ceiling_that_cannot_be_read_stops_the_launch(value: str, configs: list[RunConfig]) -> None:
+    Path("CLAUDE.md").write_text(f"role_budget_usd: {value}\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as stop:
+        run_headless.main(["--agent", "tester", "x"])
+    assert stop.value.code == 2 and not configs
+
+
+def test_batch_start_names_a_role_that_could_never_start(configs: list[RunConfig], capsys: pytest.CaptureFixture[str]) -> None:
+    guide = Path("CLAUDE.md")
+    guide.write_text("execute_budget_usd: 5\n", encoding="utf-8")
+    batch.main(["start"])
+    assert "WARNING: the software-engineer will never start" in capsys.readouterr().out
+    guide.write_text("execute_budget_usd: 5\nrole_budget_usd: " + ", ".join(f"{r}=1" for r in ROLES) + "\n", encoding="utf-8")
+    batch.main(["start"])
+    assert "WARNING" not in capsys.readouterr().out
+
+
+def test_piped_text_is_added_to_the_prompt(monkeypatch: pytest.MonkeyPatch, configs: list[RunConfig]) -> None:
+    prompts: list[str] = []
+    real = run_headless.run
+    monkeypatch.setattr(run_headless, "run", lambda prompt, *a: (prompts.append(prompt), real(prompt, *a))[1])
+    monkeypatch.setattr(sys, "stdin", io.StringIO("the spec"))
+    run_headless.main(["--agent", "tester", "--with-stdin", "Review:"])
+    run_headless.main(["--agent", "tester", "Test"])
+    assert prompts == ["Review:\n\nthe spec", "Test"]
+
+
+def test_execute_launches_roles_with_plain_commands() -> None:
+    """With $(...) or a heredoc, the command stays in the sandbox and the launcher cannot write its files."""
+    text = (PLAYBOOK / "skills" / "execute" / "SKILL.md").read_text(encoding="utf-8")
+    blocks = [b for b in re.findall(r"```bash\n(.*?)```", text, re.DOTALL) if "run_headless.py --agent" in b]
+    assert blocks and not [b for b in blocks if "$(" in b or "<<" in b]

@@ -17,6 +17,12 @@ without asking). CLAUDE_EXPECTED_MODEL is set for model_sentinel.py.
 A role of the team must also back its result with evidence: tests that really
 ran, on the final code, and files inside its write scope (handoff_gate.py).
 With a ``--label``, a task that keeps failing is stopped (breaker.py).
+A refused shell command does not stop a role that finished anyway with that
+evidence: it becomes a line "to check". A refused edit, or a refused command
+that pushes, deletes, installs or lifts a protection, still does.
+
+A project can set its own dollar ceilings in CLAUDE.md, on one line:
+    role_budget_usd: software-engineer=3, tester=1.5
 
 Roles started at the same time wait for each other: one agent per checkout,
 ``max_parallel`` in all, within the budget of the /execute (batch.py).
@@ -59,6 +65,9 @@ LOG = logging.getLogger("run_headless")
 PERMISSION_MODES = ("default", "acceptEdits", "plan", "dontAsk", "auto")
 UNTRUSTED = "has not been trusted"  # Claude Code's own warning, on stderr
 BLOCKED = re.compile(r"^\W*(?:[A-Z]+ )+BLOCKED\b", re.MULTILINE)
+FINISHED = re.compile(r"^\W*(?:SWE COMPLETE|QA PASS|ACCEPTANCE TESTS READY|GROOMED|ACCEPTED|DOCS DONE)\b", re.MULTILINE)
+SENSITIVE = re.compile(r"\bpush\b|\brm\b|\breset\b|\bclean\b|\bcurl\b|\bwget\b|\binstall\b|\bsudo\b|--write-manifest|--no-verify|"
+                       r"\bgh\b|\baz\b|run_headless|breaker|batch\.py|task_worktrees|\.claude/|\.env\b|\.ssh|golden/|\bcommit\b|tracker_(?!view|list)")
 EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4, "unproven": 5, "stopped": 6, "held": 7}
 
 
@@ -87,6 +96,23 @@ ROLE_LIMITS = {
     "oncall-engineer": RoleLimits(60, 5.0),
     "refactoring-reviewer": RoleLimits(40, 5.0),
 }
+
+
+def role_budgets(root: Path) -> dict[str, float]:
+    """The ``role_budget_usd:`` line of CLAUDE.md: the project's own ceilings.
+
+    Raises:
+        ValueError: If it cannot be read whole: a typo must not bring a higher ceiling back.
+    """
+    file = root / "CLAUDE.md"
+    found = re.search(r"^role_budget_usd:[ \t]*([^#\n]*)", file.read_text(encoding="utf-8") if file.is_file() else "", re.MULTILINE)
+    budgets = {}
+    for item in filter(None, (x.strip() for x in found.group(1).split(","))) if found else ():
+        role, _, usd = (x.strip() for x in item.partition("="))
+        if role not in ROLE_LIMITS or not re.fullmatch(r"\d+(\.\d+)?", usd) or float(usd) <= 0:
+            raise ValueError(f"role_budget_usd in CLAUDE.md: cannot read `{item}`; write software-engineer=3, tester=1.5")
+        budgets[role] = float(usd)
+    return budgets
 
 
 def role_of(agent: str) -> str:
@@ -211,6 +237,15 @@ def classify(data: dict[str, Any] | None, returncode: int, stderr: str, cfg: Run
     return "ok", []
 
 
+def harmless_refusals(data: dict[str, Any] | None, reasons: Sequence[str]) -> bool:
+    """Whether the role finished, and the only trouble is shell commands of no consequence that were refused."""
+    denials = (data or {}).get("permission_denials") or []
+    return (bool(denials) and all(r.startswith("refused:") for r in reasons)
+            and bool(FINISHED.search(str((data or {}).get("result") or "")))
+            and all(d.get("tool_name") == "Bash" and (command := (d.get("tool_input") or {}).get("command"))
+                    and not SENSITIVE.search(command) for d in denials))
+
+
 def open_gate(cfg: RunConfig, cwd: Path) -> Any:
     """The evidence check of a team role, or None for any other run."""
     if role_of(cfg.agent) not in ROLE_LIMITS:
@@ -295,6 +330,12 @@ def launch(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None, home: Path)
             refusal = [f"the evidence check failed: {type(exc).__name__}: {exc}"]
         if refusal:
             status, reasons = "unproven", [*refusal, *reasons]
+        elif status == "blocked" and UNTRUSTED not in stderr and harmless_refusals(data, reasons):
+            used = list((data or {}).get("modelUsage") or {})
+            warnings = [*warnings, *reasons]
+            status, reasons = "ok", []
+            if used and not any(same_model(cfg.model, m) for m in used):
+                status, reasons = "wrong_model", [f"asked for {cfg.model}, answered by {', '.join(used)}"]
     untrusted = False
     if UNTRUSTED in stderr:
         note = ("this folder is not trusted, so Claude Code ignored the project's allow rules: a human runs `claude` here "
@@ -344,6 +385,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--max-budget-usd", type=float, help="default: the role's limit")
     parser.add_argument("--permission-mode", choices=PERMISSION_MODES, help="default: the role's mode")
     parser.add_argument("--agent", default="", help="agent name, not a path")
+    parser.add_argument("--with-stdin", action="store_true", help="add what is piped in to the end of the prompt")
     parser.add_argument("--label", default="", help="free text for the log")
     parser.add_argument("--timeout", type=int, default=1800, help="seconds")
     parser.add_argument("--allow-denials", action="store_true", help="a refused tool call is not a failure")
@@ -358,6 +400,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ["--allowedTools", *args.allowed_tools] if args.allowed_tools else [])
     if args.agent and not AGENT_NAME.fullmatch(args.agent):
         parser.error(f"--agent takes a name such as tester or dev-team:tester, not a path: {args.agent}")
+    args.label = re.sub(r"^issue-0+(?=\d)", "issue-", args.label)  # the file tracker writes #001: one name per task
     workdir = Path.cwd()
     if args.task_worktree:
         if not re.fullmatch(r"issue-\d+", args.label):
@@ -368,7 +411,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     limits = ROLE_LIMITS.get(role_of(args.agent))
     if limits:
         args.max_turns = limits.max_turns if args.max_turns is None else args.max_turns
-        args.max_budget_usd = limits.max_budget_usd if args.max_budget_usd is None else args.max_budget_usd
+        try:
+            own = role_budgets(Path.cwd()).get(role_of(args.agent), limits.max_budget_usd)
+        except ValueError as exc:
+            parser.error(str(exc))
+        args.max_budget_usd = own if args.max_budget_usd is None else args.max_budget_usd
         args.permission_mode = args.permission_mode or limits.permission_mode
     args.model = args.model or (agent_model(args.agent, Path.cwd()) if args.agent else "")
     missing = [flag for flag, value in (("--model", args.model), ("--max-turns", args.max_turns),
@@ -387,6 +434,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValueError as exc:
         parser.error(str(exc))
     prompt = args.prompt if args.prompt is not None else sys.stdin.read()
+    if args.with_stdin and args.prompt is not None:
+        prompt += "\n\n" + sys.stdin.read()
     if not prompt.strip():
         parser.error("empty prompt")
     record, answer = run(prompt, cfg, workdir, args.log, Path.cwd(), args.wait)

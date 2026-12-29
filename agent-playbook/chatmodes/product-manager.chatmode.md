@@ -104,7 +104,7 @@ As a [user type], I want [capability] so that [benefit].
 - **Error case**: [describe failure mode and expected behavior]
 
 ### Public Interface
-[What a test imports and calls: module path, function or class names, arguments, return value, errors raised. The acceptance tests are written from this spec alone, before the code. "None" for a task without code.]
+[What a test imports and calls: module path, function or class names, arguments, return value, errors raised. Also the full signature of each existing type or function a test needs to build its inputs or to compare with (field names, order, defaults, allowed values): the writer of the tests cannot open the code. The acceptance tests are written from this spec alone, before the code. "None" for a task without code.]
 
 ### Dependencies
 [List files, modules, external services, or other tasks this depends on. "None" if truly none.]

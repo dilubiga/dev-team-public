@@ -86,3 +86,11 @@ def test_price__hull_example_15_6__matches_textbook_to_cents() -> None:
 def test_option_spec__negative_vol__raises() -> None:
     with pytest.raises(ValueError, match="vol"):
         OptionSpec(spot=100, strike=100, rate=0.0, vol=-0.2, maturity=1)
+
+
+@pytest.mark.parametrize("name", ["spot", "strike", "rate", "vol", "maturity", "dividend"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_option_spec__not_finite__raises(name: str, value: float) -> None:
+    inputs = {"spot": 100.0, "strike": 100.0, "rate": 0.05, "vol": 0.2, "maturity": 1.0, "dividend": 0.02}
+    with pytest.raises(ValueError, match=name):
+        OptionSpec(**{**inputs, name: value})

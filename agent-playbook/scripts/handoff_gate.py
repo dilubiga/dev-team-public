@@ -96,7 +96,7 @@ class Gate:
             raise ValueError(f"{root} is not a git repository: changes to the code could not be checked")
         return cls(role, root, folder / f"{uuid.uuid4().hex}.jsonl", snapshot(root) if is_repo else None,
                    head(root) if is_repo else "", int(time.time()),
-                   label.removeprefix("issue-") if re.fullmatch(r"issue-\d+", label) else "")
+                   found.group(1) if (found := re.fullmatch(r"issue-0*(\d+)", label)) else "")
 
     def check(self, answer: str, *, finished: bool = True) -> Verdict:
         """The verdict on a run. ``finished=False``: the agent stopped to ask, only its files are checked."""

@@ -101,3 +101,41 @@ def test_acceptance_file_is_not_collected_yet(tmp_path: Path, monkeypatch: pytes
     (tmp_path / "spec.md").write_text("## Groomed Specification\nx\n", encoding="utf-8")
     assert s2t.main(["--issue", "7", "--spec", "spec.md", "--acceptance"]) == 0
     assert [p.name for p in (tmp_path / "tests" / "acceptance").iterdir()] == ["issue_7.py"]
+
+
+QUESTIONS = "\n## Agent Questions (QA)\n1. Constructor?\n\n## Answers to the QA questions\n1. OptionSpec(spot, strike)\n"
+
+
+def test_answers_to_the_questions_reach_the_writer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen with real agents: the answers were dropped, so the same questions came back for ever."""
+    monkeypatch.chdir(tmp_path)
+    prompts: list[str] = []
+    monkeypatch.setattr(s2t, "ask_claude", lambda prompt, *_: prompts.append(prompt) or s2t.Outcome(None, "- x", 0.0, ""))
+    (tmp_path / "spec.md").write_text(THREAD + QUESTIONS + "\n## PM Answers\n- **Q:** a **A:** b\n", encoding="utf-8")
+    s2t.main(["--issue", "7", "--spec", "spec.md"])
+    assert "OptionSpec(spot, strike)" in prompts[0] and "1. Constructor?" in prompts[0] and "**A:** b" in prompts[0]
+    assert "verdict" not in prompts[0] and "files..." not in prompts[0]
+
+
+def test_answers_to_an_older_spec_are_left_out() -> None:
+    assert s2t.clarifications(QUESTIONS + "\n## Groomed Specification\nnew\n") == ""
+
+
+def test_the_writer_counts_in_the_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "CLAUDE.md").write_text("execute_budget_usd: 0.60\n", encoding="utf-8")
+    (tmp_path / "spec.md").write_text(THREAD, encoding="utf-8")
+    calls: list[str] = []
+    monkeypatch.setattr(s2t, "ask_claude", lambda *_: calls.append("x") or s2t.Outcome(None, "- gap", 0.20, ""))
+    s2t.Budget(tmp_path).start()
+    assert s2t.main(["--issue", "7", "--spec", "spec.md"]) == 3
+    assert s2t.Budget(tmp_path).read() == (0.60, pytest.approx(0.20), 0)
+    assert s2t.main(["--issue", "7", "--spec", "spec.md"]) == 1  # 0.50 does not fit in 0.40
+    assert calls == ["x"]
+
+
+def test_a_call_without_a_login_is_an_error_not_an_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = '{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}'
+    monkeypatch.setattr(s2t.subprocess, "run", lambda *_a, **_k: s2t.subprocess.CompletedProcess([], 1, out, ""))
+    with pytest.raises(RuntimeError, match="inside the sandbox"):
+        s2t.ask_claude("p", "sonnet", 0.5, 2)

@@ -87,6 +87,8 @@ These explanations used to live as comments inside `CLAUDE.md`; they moved here 
 
 **`execute_budget_usd`** — the most one `/execute` may spend (default: 40). A role reserves its own ceiling before it starts (10 $ for the software-engineer), so leave room for `max_parallel` roles. `dev_team batch.py status` shows what is left.
 
+**`role_budget_usd`** — optional: your own ceilings, on one line, for example `role_budget_usd: software-engineer=3, tester=1.5`. Roles not named keep the default of `ROLE_LIMITS` in `run_headless.py`. `dev_team batch.py start` warns when a role's ceiling is above `execute_budget_usd`: it would never start.
+
 **`tracker`** — `file` (default), `github-issues`, or `azure-boards`. `.claude/env.sh` reads this line and exports `TRACKER_BACKEND` automatically. For `azure-boards`, `scripts/azdo-setup.sh` prepares the project and `scripts/init-azure-tracker.sh` checks it (§4-AZ). `scripts/tracker-trial.sh` then walks one test ticket through every state.
 
 **GitHub Project (github-issues mode).** Fill in BEFORE running the On-Call agent to initialise the repo.

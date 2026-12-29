@@ -3,7 +3,7 @@
 # init-project.sh — Bootstrap a new project with the agent-playbook dev team.
 #
 # Usage:
-#   bash init-project.sh /path/to/project [qa-template] [--github | --azure]
+#   bash init-project.sh /path/to/project [qa-template] [--github | --azure] [--plugin]
 #
 # Arguments:
 #   /path/to/project   Absolute or relative path to the target project directory.
@@ -17,6 +17,10 @@
 #                      The Azure org/project/repo must already exist — this script does not
 #                      create them. AZ_* env vars in .claude/project.env must be filled in
 #                      manually after init (see PORTING.md §4-AZ).
+#
+#   --plugin           Optional. For a project that uses the dev-team plugin: write only its
+#                      configuration (settings.json, project.env, CLAUDE.md, rules, tracker/),
+#                      no copy of the agents, hooks and scripts. Copilot needs the copies.
 #
 # Examples:
 #   bash init-project.sh ~/code/my-pricer quant-finance
@@ -77,10 +81,12 @@ QA_TEMPLATE="${2:-quant-finance}"
 # ── Parse --github / --azure flag ─────────────────────────────────────────────
 USE_GITHUB=false
 USE_AZURE=false
+USE_PLUGIN=false
 for arg in "$@"; do
     case "$arg" in
         --github) USE_GITHUB=true ;;
         --azure)  USE_AZURE=true ;;
+        --plugin) USE_PLUGIN=true ;;
     esac
 done
 
@@ -89,8 +95,8 @@ if [[ "${USE_GITHUB}" == true && "${USE_AZURE}" == true ]]; then
     exit 1
 fi
 
-# If --github / --azure was passed as the second arg, fix QA_TEMPLATE
-if [[ "${QA_TEMPLATE}" == "--github" || "${QA_TEMPLATE}" == "--azure" ]]; then
+# If a flag was passed as the second arg, fix QA_TEMPLATE
+if [[ "${QA_TEMPLATE}" == --* ]]; then
     QA_TEMPLATE="quant-finance"
 fi
 
@@ -161,6 +167,51 @@ mkdir_if_absent() {
     fi
 }
 
+seed_project_env() {
+    # Seed project.env with the owner already filled in. This file holds the
+    # GitHub Project board IDs and the superpowers skills path — every agent
+    # references it via env vars instead of hardcoding values.
+    PROJECT_ENV_DST="${TARGET_DIR}/.claude/project.env"
+    if [[ -f "${PROJECT_ENV_DST}" ]]; then
+        skip ".claude/project.env (already exists)"
+        SKIPPED+=(".claude/project.env")
+    else
+        sed "s|__OWNER__|${OWNER}|g" \
+            "${PLAYBOOK_ROOT}/templates/project.env.template" \
+            > "${PROJECT_ENV_DST}"
+        ok "Created .claude/project.env (GH_OWNER=${OWNER})"
+        CREATED+=(".claude/project.env")
+    fi
+}
+
+# A project that uses the plugin: only what describes the project. The plugin cannot
+# ship permission rules nor path-scoped coding rules, so those are written here.
+deploy_configuration() {
+    echo -e "${BLUE}── Step 1: Configuration (.claude/), the team comes from the plugin${NC}"
+    # shellcheck source=lib/find-python.sh
+    source "${SCRIPT_DIR}/lib/find-python.sh"
+    local python settings rule
+    python="$(_find_python)" || { error "Python not found: it writes settings.json and runs the hooks."; exit 1; }
+    mkdir_if_absent "${TARGET_DIR}/.claude"
+    settings="${TARGET_DIR}/.claude/settings.json"
+    if [[ -f "${settings}" ]]; then
+        skip ".claude/settings.json (already exists; scripts/migrate_to_plugin.py adapts it)"
+        SKIPPED+=(".claude/settings.json")
+    else
+        "${python}" "${SCRIPT_DIR}/migrate_to_plugin.py" --render-settings > "${settings}"
+        ok "Created .claude/settings.json"
+        CREATED+=(".claude/settings.json")
+    fi
+    mkdir_if_absent "${TARGET_DIR}/.claude/rules"
+    for rule in "${PLAYBOOK_ROOT}/rules"/*.md; do
+        copy_if_absent "${rule}" "${TARGET_DIR}/.claude/rules/$(basename "${rule}")"
+    done
+    copy_if_absent "${PLAYBOOK_ROOT}/templates/claude-gitignore.template" "${TARGET_DIR}/.claude/.gitignore"
+    copy_if_absent "${PLAYBOOK_ROOT}/templates/worktreeinclude.template" "${TARGET_DIR}/.worktreeinclude"
+    seed_project_env
+}
+
+deploy_copies() {
 # ── 1. Create .claude/ structure ─────────────────────────────────────────────
 echo -e "${BLUE}── Step 1: Agent files (.claude/)${NC}"
 
@@ -189,7 +240,8 @@ done
 for skill_md in "${PLAYBOOK_ROOT}/skills"/*/SKILL.md; do
     [[ -f "${skill_md}" ]] || continue
     skill_name="$(basename "$(dirname "${skill_md}")")"
-    [[ "${skill_name}" == _* ]] && continue
+    # `init` only makes sense from the plugin.
+    [[ "${skill_name}" == _* || "${skill_name}" == init ]] && continue
     mkdir_if_absent "${TARGET_DIR}/.claude/skills/${skill_name}"
     copy_if_absent "${skill_md}" "${TARGET_DIR}/.claude/skills/${skill_name}/SKILL.md"
 done
@@ -321,20 +373,7 @@ else
     warning "lib/tracker not found at ${TRACKER_SRC} — tracker_* verbs will be unavailable in the new project."
 fi
 
-# Seed project.env with the owner already filled in. This file holds the
-# GitHub Project board IDs and the superpowers skills path — every agent
-# references it via env vars instead of hardcoding values.
-PROJECT_ENV_DST="${TARGET_DIR}/.claude/project.env"
-if [[ -f "${PROJECT_ENV_DST}" ]]; then
-    skip ".claude/project.env (already exists)"
-    SKIPPED+=(".claude/project.env")
-else
-    sed "s|__OWNER__|${OWNER}|g" \
-        "${PLAYBOOK_ROOT}/templates/project.env.template" \
-        > "${PROJECT_ENV_DST}"
-    ok "Created .claude/project.env (GH_OWNER=${OWNER})"
-    CREATED+=(".claude/project.env")
-fi
+seed_project_env
 
 # Seed PORTING.md so the human knows what manual steps remain after init.
 copy_if_absent \
@@ -376,6 +415,14 @@ if [[ "${USE_AZURE}" == true ]]; then
 fi
 
 echo ""
+}
+
+if [[ "${USE_PLUGIN}" == true ]]; then
+    deploy_configuration
+else
+    deploy_copies
+fi
+echo ""
 
 # ── 3. Create tracker/ directories ───────────────────────────────────────────
 echo -e "${BLUE}── Step 3: Task tracker (tracker/)${NC}"
@@ -394,6 +441,11 @@ if [[ -f "${TARGET_DIR}/CLAUDE.md" ]]; then
     SKIPPED+=("CLAUDE.md")
 else
     cp "${PLAYBOOK_ROOT}/templates/CLAUDE.md.template" "${TARGET_DIR}/CLAUDE.md"
+    if [[ "${USE_PLUGIN}" == true ]]; then
+        # These two stay in the plugin.
+        sed -i -e 's|\.claude/PORTING\.md|templates/PORTING.md.template of the dev-team plugin|' \
+               -e 's|Process: `_docs/PROCESS\.md`|Process: process/PROCESS.md of the plugin|' "${TARGET_DIR}/CLAUDE.md"
+    fi
     ok "Created CLAUDE.md from template"
     CREATED+=("CLAUDE.md")
 fi
@@ -611,8 +663,10 @@ elif [[ "${USE_AZURE}" == true ]]; then
     echo "  5. Open Claude Code in ${TARGET_DIR} and run:"
     echo "       /execute"
 else
+    TASK_TEMPLATE="${TARGET_DIR}/.claude/templates/task.todo.md"
+    [[ "${USE_PLUGIN}" == true ]] && TASK_TEMPLATE="${PLAYBOOK_ROOT}/templates/task.todo.md"
     echo "  2. Create your first task:"
-    echo "       cp ${TARGET_DIR}/.claude/templates/task.todo.md \\"
+    echo "       cp ${TASK_TEMPLATE} \\"
     echo "          ${TARGET_DIR}/tracker/001-your-first-task.todo.md"
     echo ""
     echo "  3. Open Claude Code in ${TARGET_DIR} and run:"

@@ -24,6 +24,7 @@ from pathlib import Path
 from _hooklib import (
     UnparseableCommand,
     glob_to_regex,
+    in_plugin,
     program,
     project_dir,
     read_payload,
@@ -157,6 +158,8 @@ def check_command(command: str, root: Path, cwd: Path, globs: list[str]) -> str 
             continue
         for target in write_targets(words):
             rel = relative_to_project(target, root, cwd)
+            if in_plugin(target, root, cwd):
+                return f"`{' '.join(words)}` would modify the dev-team plugin itself"
             if rel is None:
                 continue
             glob = protects(rel, globs)

@@ -15,7 +15,7 @@ You are the Software Engineer for this project. You implement code and write tes
 
 ## Tracker calls
 
-This agent uses the `tracker_*` interface from `.claude/lib/tracker/tracker.sh` (sourced automatically by `.claude/env.sh`). **Do NOT call `gh` or `az` directly.** The same verbs work for `tracker: file`, `tracker: github-issues`, and `tracker: azure-boards` projects.
+This agent uses the `tracker_*` interface, loaded into every Bash command by a SessionStart hook. **Do NOT call `gh` or `az` directly.** The same verbs work for `tracker: file`, `tracker: github-issues`, and `tracker: azure-boards` projects.
 
 **Post comments exactly in the form shown in this prompt**: `--body "$(cat <<'EOF' … EOF` and `)"`, as a Bash command of its own (no variable, no `echo`, nothing before or after). Claude Code refuses a quoted text with a line starting with `#`, and one refused command marks your whole run as blocked. Inside the heredoc nothing is expanded: paste values, not `$(…)`.
 
@@ -40,7 +40,7 @@ The verbs you will use:
    Look for the comment / appended section starting with `## Groomed Specification`. Understand every acceptance criterion.
 
 3. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files): this is your **coding constitution**. Every rule applies without exception.
-4. **Toolchain:** The project env (`.claude/env.sh`) is loaded into every Bash command by a SessionStart hook. Use `run_pytest`, `run_ruff`, `run_black`, `run_isort` and the `tracker_*` verbs, never bare `pytest` / `ruff`. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
+4. **Toolchain:** The project env is loaded into every Bash command by a SessionStart hook. Use `run_pytest`, `run_ruff`, `run_black`, `run_isort` and the `tracker_*` verbs, never bare `pytest` / `ruff`. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
 
 **If the spec is ambiguous on any point that affects implementation, STOP** and block the issue:
 
@@ -112,7 +112,7 @@ After all acceptance criteria are implemented:
 run_pytest --tb=short -v
 ```
 
-Also run `run_pytest tests/acceptance/issue_{NUMBER}.py` if that file exists, and `run_py .claude/scripts/verify.py --lint`: fix the errors your change adds, leave the older ones alone.
+Also run `run_pytest tests/acceptance/issue_{NUMBER}.py` if that file exists, and `dev_team verify.py --lint`: fix the errors your change adds, leave the older ones alone.
 
 All tests must pass — both new tests and existing tests (no regressions).
 If any test fails, diagnose and fix before proceeding. Do NOT proceed with failing tests.

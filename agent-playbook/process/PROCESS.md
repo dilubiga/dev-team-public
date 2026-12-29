@@ -161,34 +161,34 @@ The orchestrator launches each role by **name**, through the wrapper that sets i
 
 ```bash
 # PM grooming
-run_py .claude/scripts/run_headless.py --agent product-manager \
+dev_team run_headless.py --agent product-manager \
   "Groom task tracker/NNN-description.todo.md"
 
 # SWE implementation
-run_py .claude/scripts/run_headless.py --agent software-engineer \
+dev_team run_headless.py --agent software-engineer \
   "Implement task tracker/NNN-description.groomed.md"
 
 # QA verification
-run_py .claude/scripts/run_headless.py --agent tester \
+dev_team run_headless.py --agent tester \
   "Verify task tracker/NNN-description.in-progress.md"
 
 # PM acceptance
-run_py .claude/scripts/run_headless.py --agent product-manager \
+dev_team run_headless.py --agent product-manager \
   "Acceptance review for task tracker/NNN-description.in-progress.md"
 
 # Technical Writer (after PM accept, GitHub mode)
-run_py .claude/scripts/run_headless.py --agent technical-writer \
+dev_team run_headless.py --agent technical-writer \
   "Write theory documentation for issue #NNN in repo <your-github-user>/<your-repo>"
 
 # On-Call (as needed)
-run_py .claude/scripts/run_headless.py --agent oncall-engineer \
+dev_team run_headless.py --agent oncall-engineer \
   "Diagnose failure: [paste error summary]"
 
 # Refactoring review (manual, not part of main loop)
-run_py .claude/scripts/run_headless.py --agent refactoring-reviewer \
+dev_team run_headless.py --agent refactoring-reviewer \
   "Review module src/pricing/"
 # Save its answer as tracker/refactor-review-<date>.md; the human picks tasks; the PM creates them:
-run_py .claude/scripts/run_headless.py --agent product-manager \
+dev_team run_headless.py --agent product-manager \
   "Create refactoring tasks REFACTOR-01 from tracker/refactor-review-<date>.md"
 ```
 

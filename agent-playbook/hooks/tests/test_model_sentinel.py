@@ -16,9 +16,16 @@ sys.path.insert(0, str(HOOKS))
 from model_sentinel import matches
 
 
+def set_up(project: Path) -> None:
+    """These hooks run from the plugin folder, where they only act in a project that was set up."""
+    (project / ".claude").mkdir(parents=True, exist_ok=True)
+    (project / ".claude" / "project.env").touch()
+
+
 def run(project: Path, event: str, expected: str | None = None, **changes: object) -> subprocess.CompletedProcess[str]:
     data = json.loads((HOOKS / "tests" / "payloads" / f"{event}.json").read_text(encoding="utf-8")) | changes
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_EXPECTED_MODEL"} | {"CLAUDE_PROJECT_DIR": str(project)}
+    set_up(project)
     if expected:
         env["CLAUDE_EXPECTED_MODEL"] = expected
     return subprocess.run([sys.executable, str(HOOKS / "model_sentinel.py")], input=json.dumps(data), env=env,

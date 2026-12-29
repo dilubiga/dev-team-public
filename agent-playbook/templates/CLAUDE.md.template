@@ -10,7 +10,7 @@
 <!-- Language, framework, key libraries and versions. -->
 
 ## Commands
-<!-- `run_*` and `tracker_*` come from .claude/env.sh, loaded by a SessionStart hook. In your own terminal: `source .claude/env.sh` -->
+<!-- `run_*` and `tracker_*` come from env.sh, loaded by a SessionStart hook. In your own terminal: `source .claude/env.sh` (copied files only) -->
 - Test: `run_pytest -q`
 - Lint / format: `run_ruff check . && run_black --check . && run_isort --check .`
 - Verify before committing: `/verify`
@@ -24,7 +24,7 @@
      "src/legacy/ is read-only", "TASK-003 depends on TASK-001". -->
 
 ## Team
-Seven agents in `.claude/agents/`: product-manager (grooms, accepts), software-engineer (implements),
+Seven agents (dev-team plugin, or copies in `.claude/agents/`): product-manager (grooms, accepts), software-engineer (implements),
 tester (tests from the spec, verdict), qa-reviewer (read-only review), technical-writer (docs),
 oncall-engineer (CI, repo setup), refactoring-reviewer (refactoring roadmap).
 Process: `_docs/PROCESS.md`. Coding standards: `.claude/rules/`. Oracles (read-only): `.claude/oracles.txt`.

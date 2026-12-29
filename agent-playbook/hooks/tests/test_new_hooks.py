@@ -27,7 +27,14 @@ def payload(event: str, **overrides: object) -> dict:
     return data
 
 
+def set_up(project: Path) -> None:
+    """These hooks run from the plugin folder, where they only act in a project that was set up."""
+    (project / ".claude").mkdir(parents=True, exist_ok=True)
+    (project / ".claude" / "project.env").touch()
+
+
 def run(hook: str, data: dict, project: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    set_up(project)
     return subprocess.run(
         [sys.executable, str(HOOKS_DIR / hook)],
         input=json.dumps(data),

@@ -58,6 +58,8 @@ EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4, "unproven": 5
 
 AGENT_NAME = re.compile(r"[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)?")
 PLUGIN_PREFIX = "dev-team:"
+TEAM = Path(__file__).resolve().parents[1]  # .claude/, or the plugin
+IS_PLUGIN = (TEAM / ".claude-plugin" / "plugin.json").is_file()
 
 
 @dataclass(frozen=True)
@@ -86,9 +88,15 @@ def role_of(agent: str) -> str:
     return agent.removeprefix(PLUGIN_PREFIX)
 
 
+def from_plugin(agent: str, root: Path) -> bool:
+    """Whether this script's plugin provides the agent. A project's own ``.claude/agents/`` file wins."""
+    return (IS_PLUGIN and role_of(agent) in ROLE_LIMITS
+            and not (root / ".claude" / "agents" / f"{role_of(agent)}.md").is_file())
+
+
 def agent_model(agent: str, root: Path) -> str:
-    """The ``model:`` of the deployed agent file, or "" (no file, or "inherit")."""
-    file = root / ".claude" / "agents" / f"{role_of(agent)}.md"
+    """The ``model:`` of the agent file, or "" (no file, or "inherit")."""
+    file = (TEAM if from_plugin(agent, root) else root / ".claude") / "agents" / f"{role_of(agent)}.md"
     if not file.is_file():
         return ""
     parts = file.read_text(encoding="utf-8").split("---", 2)
@@ -109,6 +117,7 @@ class RunConfig:
     timeout_s: int = 1800
     allow_denials: bool = False
     extra: tuple[str, ...] = ()
+    plugin_dir: str = ""
 
     def __post_init__(self) -> None:
         if self.max_turns < 1 or self.max_budget_usd <= 0 or self.timeout_s < 1:
@@ -123,6 +132,8 @@ class RunConfig:
         cmd = ["claude", "-p", "--model", self.model, "--max-turns", str(self.max_turns),
                "--max-budget-usd", str(self.max_budget_usd), "--permission-mode", self.permission_mode,
                "--output-format", "json", "--strict-mcp-config"]
+        if self.plugin_dir:  # the same version as this script, installed or not
+            cmd += ["--plugin-dir", self.plugin_dir]
         return [*cmd, *(("--agent", self.agent) if self.agent else ()), *self.extra]
 
 
@@ -221,7 +232,9 @@ def run(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None = None) -> tupl
     breaker = open_breaker(cfg, cwd)
     stopped = breaker.why_open() if breaker else ""
     if stopped:
-        reset = f"python .claude/scripts/breaker.py reset --label {shlex.quote(cfg.label)}"
+        script = Path(__file__).with_name("breaker.py")
+        script = script.relative_to(cwd) if script.is_relative_to(cwd) else script
+        reset = f"python {shlex.quote(script.as_posix())} reset --label {shlex.quote(cfg.label)}"
         reason = f"nothing was run, {cfg.label} is stopped: {stopped}. A human finds out why, then runs: {reset}"
         return finish(prompt, cfg, started, {}, "stopped", [reason], [], log)
     try:
@@ -320,8 +333,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if missing:
         parser.error(f"missing {', '.join(missing)}: only a role of the team has defaults")
     try:
+        plugin_dir = ""
+        if from_plugin(args.agent, Path.cwd()):
+            args.agent, plugin_dir = PLUGIN_PREFIX + role_of(args.agent), str(TEAM)
         cfg = RunConfig(args.model, args.max_turns, args.max_budget_usd, args.permission_mode, args.agent, args.label,
-                        args.timeout, args.allow_denials, tuple(extra))
+                        args.timeout, args.allow_denials, tuple(extra), plugin_dir)
     except ValueError as exc:
         parser.error(str(exc))
     prompt = args.prompt if args.prompt is not None else sys.stdin.read()

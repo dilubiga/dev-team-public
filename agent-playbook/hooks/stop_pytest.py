@@ -21,7 +21,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from _hooklib import project_dir, read_payload
+from _hooklib import project_dir, read_payload, team_project
 
 TAIL_LINES = 40
 
@@ -49,7 +49,7 @@ def main() -> int:
     if os.environ.get("STOP_PYTEST") == "0":
         return 0
     root = project_dir(payload)
-    if not has_tests(root):
+    if not team_project(root) or not has_tests(root):
         return 0
 
     timeout = int(os.environ.get("STOP_PYTEST_TIMEOUT", "300"))

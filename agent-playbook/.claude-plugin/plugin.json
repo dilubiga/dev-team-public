@@ -1,0 +1,17 @@
+{
+  "name": "dev-team",
+  "version": "0.9.0",
+  "description": "PM, engineer, tester, reviewers, writer and on-call: a gated pipeline from backlog to commit",
+  "author": {
+    "name": "dev-team-public"
+  },
+  "agents": [
+    "./agents/oncall-engineer.md",
+    "./agents/product-manager.md",
+    "./agents/qa-reviewer.md",
+    "./agents/refactoring-reviewer.md",
+    "./agents/software-engineer.md",
+    "./agents/technical-writer.md",
+    "./agents/tester.md"
+  ]
+}

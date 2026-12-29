@@ -384,19 +384,19 @@ az pipelines runs tag list --org "$ORG_URL" --project "$AZ_PROJECT" --run-id {RU
 #   az rest --method GET --uri "${ORG_URL}/${AZ_PROJECT}/_apis/build/builds/{RUN_ID}/logs?api-version=7.1"
 ```
 
-(`ORG_URL` and `AZ_PROJECT` come from `.claude/project.env` — source `.claude/env.sh` first.)
+(`ORG_URL` and `AZ_PROJECT` come from `.claude/project.env`, already loaded.)
 
 ---
 
 ## Unattended Runs and Model Drift
 
 - Never call `claude -p` directly. Use the wrapper; it refuses to start without limits:
-  `run_py .claude/scripts/run_headless.py --model sonnet --permission-mode default --max-turns 15 --max-budget-usd 0.50 "..."`
+  `dev_team run_headless.py --model sonnet --permission-mode default --max-turns 15 --max-budget-usd 0.50 "..."`
 - Exit codes: 0 finished, 1 error or limit reached, 3 blocked (refused tool call or "... BLOCKED"), 4 wrong model,
   5 handoff refused (no evidence behind the result, or files out of scope), 6 task stopped by its breaker.
   Never reset a breaker: report the cause, a human resets it.
   Reasons and cost are in `logs/headless.jsonl`. Report a non-zero run; do not raise its limits yourself.
-- `run_py .claude/scripts/model_report.py` lists turns per model and per role. Exit 1 means some turns ran on an
+- `dev_team model_report.py` lists turns per model and per role. Exit 1 means some turns ran on an
   unexpected model: name the roles and sessions concerned in your report.
 
 ---

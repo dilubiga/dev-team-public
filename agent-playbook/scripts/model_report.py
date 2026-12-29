@@ -1,6 +1,6 @@
 """Turns per model and per role, from ``.claude/model-log.jsonl`` (written by model_sentinel.py).
 
-    run_py .claude/scripts/model_report.py [--log FILE] [--since 2026-12-01]
+    dev_team model_report.py [--log FILE] [--since 2026-12-01]
 
 One turn = one Stop or SubagentStop event. PostToolUse events are counted as
 tool calls. Exit code 1 if any event ran on an unexpected model, 2 if the log is

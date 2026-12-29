@@ -9,7 +9,7 @@ Every event appends one JSON line to ``.claude/model-log.jsonl`` (read it with
 ``.claude/scripts/model_report.py``). A mismatch exits 2 with a warning:
 
     main session   compared with CLAUDE_EXPECTED_MODEL (not checked when unset)
-    subagent       compared with ``model:`` in ``.claude/agents/<role>.md``
+    subagent       compared with ``model:`` in ``.claude/agents/<role>.md``, or the plugin's agent
 
 An expected value is an alias (``opus``: any opus) or a full model ID (exact
 version, needed to catch a fall back to an *older* opus).
@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from _hooklib import project_dir, read_payload
+from _hooklib import PLUGIN_PREFIX, PLUGIN_ROOT, project_dir, read_payload, team_project
 
 LOG_FILE = Path(".claude") / "model-log.jsonl"
 BLIND = ("[model:sentinel] this Claude Code version does not tell hooks which model answers, so a model switch "
@@ -50,6 +50,9 @@ def matches(expected: str, actual: str) -> bool:
 def role_model(root: Path, role: str) -> str | None:
     """`model:` of a project agent, or None (unknown agent, or `inherit`)."""
     file = root / ".claude" / "agents" / f"{role}.md"
+    if PLUGIN_ROOT and role.startswith(PLUGIN_PREFIX):
+        role = role.removeprefix(PLUGIN_PREFIX)
+        file = PLUGIN_ROOT / "agents" / f"{role}.md"
     if not re.fullmatch(r"[\w-]+", role) or not file.is_file():
         return None
     found = re.search(r"^model:\s*(\S+)", file.read_text(encoding="utf-8"), re.MULTILINE)
@@ -77,6 +80,8 @@ def main() -> int:
     if not isinstance(model, str) or not model:
         model = None  # nothing to compare: never block on a payload change
     root = project_dir(payload)
+    if not team_project(root):
+        return 0
     role = str(payload.get("agent_type") or "main")
     expected = role_model(root, role) if payload.get("agent_id") else os.environ.get("CLAUDE_EXPECTED_MODEL")
     event = payload.get("hook_event_name")

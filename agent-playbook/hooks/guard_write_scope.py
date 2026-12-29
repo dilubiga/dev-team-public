@@ -23,7 +23,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from _hooklib import glob_to_regex, project_dir, read_payload, relative_to_project, static_prefix, team_role
+from _hooklib import glob_to_regex, in_plugin, project_dir, read_payload, relative_to_project, static_prefix, team_role
 
 PATH_KEYS = ("file_path", "notebook_path", "path")
 SCOPES_FILE = ".claude/write-scopes.json"
@@ -120,6 +120,8 @@ def target_path(tool_input: dict) -> str | None:
 
 def check_path(path: str, root: Path, cwd: Path, scope: Scope) -> str | None:
     """Return a refusal reason, or None if the role may write `path`."""
+    if in_plugin(path, root, cwd):
+        return f"`{path}` belongs to the dev-team plugin itself"
     rel = relative_to_project(path, root, cwd)
     if rel is None:
         if scope.allow is None:

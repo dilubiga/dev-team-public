@@ -29,9 +29,17 @@
     - Lancé par `--agent`, le SWE travaille dans le checkout principal, pas dans un worktree.
     - Dans un dossier non approuvé, les règles « allow » du projet sont ignorées. Le lanceur le dit.
     - En suivi par fichiers, `ready-for-qa` se lisait `in-progress`. L'état est maintenant noté dans une dernière ligne `<!-- tracker:state=… -->`.
-11. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+11. **Plugin (issue #13)** : le playbook est aussi un plugin, `dev-team`, version 0.9.0, avec sa marketplace à la racine. La copie de fichiers reste possible et sert à Copilot.
+    - Les scripts s'appellent par leur nom, `dev_team verify.py`, dans les deux modes. `${CLAUDE_PLUGIN_ROOT}` n'existe pas dans l'outil Bash et change à chaque version : aucune règle « allow » ne peut le citer.
+    - Un plugin ne livre ni règles de permission ni `.claude/rules/`. `init-project.sh --plugin` les écrit dans le projet, avec `project.env`, `CLAUDE.md` et `tracker/`.
+    - `migrate_to_plugin.py` déplace les anciennes copies vers un dossier de sauvegarde, et refuse si l'une d'elles est personnalisée.
+    - Essayé avec Haiku, Linux, `--plugin-dir` : les hooks tournent en `-p`, `agent_type` vaut `dev-team:tester`, un sous-agent du plugin est reconnu, son modèle suivi, et il travaille dans son propre worktree.
+    - Reste : pilote sous Windows, puis version 1.0.0 et étiquette `dev-team--v1.0.0` (`claude plugin tag`).
+12. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
+- Le plugin installé depuis GitHub (`/plugin install`) et sa mise à jour : seul `--plugin-dir` a été essayé.
+- La migration d'un vrai projet : tests sur des projets créés pour l'occasion.
 - Les hooks chargés par le chemin normal (dossier approuvé) : les démos les passent par `--settings`.
 - `/execute` comme orchestrateur, sur un ticket complet. Les rôles, eux, ont été essayés un par un (2026-12-28, Linux, Sonnet et Haiku, suivi par fichiers).
 - Les gardes par rôle sous Windows avec de vrais agents.

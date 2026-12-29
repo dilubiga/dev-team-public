@@ -57,6 +57,8 @@ def test_every_part_of_the_team_is_deployed(fresh: Path) -> None:
 
 
 def test_every_script_named_in_the_project_exists(fresh: Path) -> None:
+    named = {r for n, d in snapshot(fresh).items() if n.endswith(".md") for r in re.findall(r"dev_team (\w+\.py)", d.decode())}
+    assert "run_headless.py" in named and all((fresh / ".claude" / "scripts" / n).is_file() for n in named)
     missing = {(name, ref) for name, data in snapshot(fresh).items() if not name.startswith(".claude/lib/")
                for ref in re.findall(r"\.claude/(?:hooks|scripts)/\w+\.(?:py|sh)", data.decode("utf-8"))
                if not (fresh / ref).is_file()}

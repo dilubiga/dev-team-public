@@ -38,6 +38,9 @@ TEAM_ROLES = frozenset({"product-manager", "software-engineer", "tester", "qa-re
                         "oncall-engineer", "refactoring-reviewer"})
 PLUGIN_PREFIX = "dev-team:"
 # Where Claude Code puts the worktree of an agent with `isolation: worktree`.
+# Set when these hooks run from the dev-team plugin, None when they are copies in .claude/hooks/.
+_HOME = Path(__file__).resolve().parents[1]
+PLUGIN_ROOT = _HOME if (_HOME / ".claude-plugin" / "plugin.json").is_file() else None
 AGENT_WORKTREE = re.compile(r"^\.claude/worktrees/[^/]+/(?=.)")
 
 
@@ -70,6 +73,22 @@ def read_payload() -> dict[str, Any]:
 def project_dir(payload: dict[str, Any]) -> Path:
     """The project root: $CLAUDE_PROJECT_DIR, else the payload's cwd."""
     return Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd()).resolve()
+
+
+def team_project(root: Path) -> bool:
+    """False in a project that enabled the plugin without setting it up (`/dev-team:init`).
+
+    For the hooks that only help the team (test runs, logs). The guards never ask.
+    """
+    return PLUGIN_ROOT is None or (root / ".claude" / "project.env").is_file()
+
+
+def in_plugin(path: str, root: Path, cwd: Path) -> bool:
+    """True for a file of the installed plugin: its hooks and prompts are nobody's to change."""
+    if PLUGIN_ROOT is None or PLUGIN_ROOT.is_relative_to(root):  # the second: working on the plugin itself
+        return False
+    expanded = os.path.expanduser(os.path.expandvars(path))
+    return Path(os.path.normpath(cwd / expanded)).is_relative_to(PLUGIN_ROOT)
 
 
 def team_role(payload: dict[str, Any]) -> str | None:

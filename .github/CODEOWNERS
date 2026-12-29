@@ -5,6 +5,8 @@
 /.github/                    @dilubiga
 /.vscode/                    @dilubiga
 /.claude/                    @dilubiga
+/.claude-plugin/             @dilubiga
+/agent-playbook/.claude-plugin/  @dilubiga
 /.mcp.json                   @dilubiga
 /agent-playbook/hooks/       @dilubiga
 /agent-playbook/templates/   @dilubiga

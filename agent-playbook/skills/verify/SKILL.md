@@ -1,7 +1,7 @@
 ---
 name: verify
 description: Checks the working tree before a commit (ruff, mypy, pytest, oracle integrity) and returns an OK or KO verdict with reasons. Use before committing, before asking for acceptance, or when asked whether the code is ready.
-allowed-tools: Bash(run_py .claude/scripts/verify.py), Bash(git diff *)
+allowed-tools: Bash(dev_team verify.py), Bash(git diff *)
 ---
 
 # Verify
@@ -14,7 +14,7 @@ Unstaged changes to tracked files (may be empty):
 
 1. Run this command once, exactly as written:
    ```bash
-   run_py .claude/scripts/verify.py
+   dev_team verify.py
    ```
    It prints JSON and exits 1 when the verdict is KO. That exit code is a result, not a tool failure.
 2. Report, in this order:

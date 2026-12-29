@@ -162,6 +162,22 @@ All three tracks share the same agents and the same `/execute` skill. Only the u
 
 ---
 
+### Quick Start — As a plugin (Claude Code, preview)
+
+The project keeps only what describes it: `.claude/settings.json`, `.claude/project.env`, `.claude/rules/`, `CLAUDE.md` and `tracker/`. Agents, skills, hooks and scripts come from the `dev-team` plugin and are updated with it.
+
+```
+/plugin install dev-team --marketplace dilubiga/dev-team-public --scope project
+/dev-team:init quant-finance
+```
+
+- **Install it at project scope**, not for all your projects: its guards also protect `CLAUDE.md`, `.github/workflows/` and other configuration files in every project where it is enabled.
+- The commands become `/dev-team:execute` and `/dev-team:verify`. The team's scripts are called by name, `dev_team verify.py`, whatever the plugin's version.
+- **From copied files:** commit, then run `python agent-playbook/scripts/migrate_to_plugin.py /path/to/project` from a clone. It reports first; `--apply` moves the old copies to a backup folder and keeps your settings. It refuses while one of the team's files is customised.
+- **Copilot** needs files in the repository: use the copying mode below.
+- Permission rules (`deny`, `ask`) and `.claude/rules/` cannot come from a plugin. A new version does not change them in your project.
+- To try a local clone: `claude --plugin-dir /path/to/dev-team-public/agent-playbook`.
+
 ### Quick Start — File mode
 
 Simplest path. No remote, no auth. Tasks live as markdown files under `tracker/`.
@@ -493,6 +509,8 @@ The guard sees through `sudo`, `env X=1`, pipes, `&&`/`;`, `$(…)`, backticks a
 ```
 agent-playbook/
 ├── README.md                          ← You are here
+├── .claude-plugin/plugin.json          ← Plugin manifest (the marketplace is at the repository root)
+├── hooks/                             ← Guards and logs; hooks.json declares them for the plugin
 ├── copilot-instructions.md            ← Coding standards (portable)
 ├── agents/
 │   ├── product-manager.md             ← PM agent (grooming + acceptance)
@@ -514,10 +532,12 @@ agent-playbook/
 │       ├── tracker_file.sh            ← File-based backend (full implementation)
 │       ├── tracker_github.sh          ← GitHub Issues backend (full implementation)
 │       └── tracker_azure.sh           ← Azure Boards backend (verbs implemented; bootstrap scripts not yet shipped)
-├── skills/                            ← Source library (NOT read by Claude Code directly)
-│   └── execute/
-│       └── SKILL.md                   ← /execute skill: GitHub Issues pipeline
+├── skills/                            ← Served by the plugin, or copied to .claude/skills/
+│   ├── execute/                       ← the pipeline
+│   ├── verify/                        ← checks before a commit
+│   └── init/                          ← sets a project up for the plugin (never copied)
 ├── templates/
+│   ├── skill/SKILL.md                 ← Model for a new skill
 │   ├── task.todo.md                   ← Blank task template
 │   ├── CLAUDE.md.template             ← Per-project CLAUDE.md skeleton
 │   ├── env.sh.template                ← Toolchain bindings (auto-sources project.env)
@@ -530,6 +550,7 @@ agent-playbook/
 │       ├── cli-tool.md
 │       └── data-pipeline.md
 └── scripts/
+    ├── migrate_to_plugin.py           ← Moves a project from copied files to the plugin
     ├── init-project.sh                ← Bootstrap script for new projects (auto-detects GH_OWNER via gh api user)
     ├── init-github-tracker.sh         ← Create GitHub labels + Project fields
     ├── init-azure-tracker.sh          ← Verify ADO connection + print tag vocabulary (no seeding needed)
@@ -744,10 +765,10 @@ Skills are custom slash commands (e.g. `/execute`, `/verify`) that Claude Code l
 
 ### Adding a skill to the playbook (source)
 
-1. Copy [`skills/_template/`](skills/_template/) to `agent-playbook/skills/<your-skill>/` and edit `SKILL.md`. The template covers the four required sections (pre-flight, workflow, error handling, "what this does NOT do") and points at `execute/SKILL.md` as a fully worked example.
+1. Copy [`templates/skill/`](templates/skill/) to `agent-playbook/skills/<your-skill>/` and edit `SKILL.md`. The template covers the four required sections (pre-flight, workflow, error handling, "what this does NOT do") and points at `execute/SKILL.md` as a fully worked example.
 2. Update the YAML frontmatter — `name:` must match the directory name; `description:` is the one-liner shown in `/help`.
 3. If the skill relies on specific agent behaviour, document it in `process/PROCESS.md`.
-4. **No edits to `init-project.sh` needed.** The bootstrap script globs `skills/*/SKILL.md` and deploys each to `.claude/skills/<name>/SKILL.md` automatically. Directories whose name starts with `_` (like `_template/`) are skipped — use that prefix for examples or scaffolding you don't want deployed.
+4. **No edits to `init-project.sh` needed.** The bootstrap script globs `skills/*/SKILL.md` and deploys each to `.claude/skills/<name>/SKILL.md` automatically. The plugin serves it as `/dev-team:<name>`.
 
 ### Deploying a skill to a project
 

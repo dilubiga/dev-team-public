@@ -1,18 +1,18 @@
 ---
-name: _template
-description: Reference template for new skills. Directories starting with "_" are skipped by init-project.sh, so this file is never deployed to a project.
+name: your-skill
+description: Reference template for new skills. It lives outside skills/, so neither the plugin nor init-project.sh exposes it.
 ---
 
 # Skill Template
 
-Copy this directory to `agent-playbook/skills/<your-skill>/` and edit. Then:
+Copy this directory (`agent-playbook/templates/skill/`) to `agent-playbook/skills/<your-skill>/` and edit. Then:
 
 1. Update the YAML frontmatter (`name:` and `description:`).
 2. Replace the body below with the skill's actual logic.
 3. Run `bash agent-playbook/scripts/init-project.sh /path/to/test-project quant-finance` and confirm the skill is copied to `.claude/skills/<your-skill>/SKILL.md`.
 4. Invoke it from Claude Code with `/<your-skill>`.
 
-The deployed skill becomes a slash command. `init-project.sh` deploys every `skills/*/SKILL.md` automatically (skipping directories whose name starts with `_`).
+The plugin serves it as `/dev-team:<your-skill>`; a project with copied files gets `/<your-skill>`. Scripts of the team are called by name, `dev_team <script>.py`, never by path.
 
 ---
 
@@ -29,9 +29,9 @@ If the skill is meant to be invoked by another skill (e.g. as a sub-routine), sa
 Every pipeline-driving skill should:
 
 1. Read `CLAUDE.md` and verify the configuration the skill depends on (tracker mode, agent_variant, batch_size, QA standards, skills path).
-2. Run `team_preflight`: it checks the toolchain and the tracker backend, and prints what to fix. `.claude/env.sh` is already loaded by the SessionStart hook; never write `source … &&`.
+2. Run `team_preflight`: it checks the toolchain and the tracker backend, and prints what to fix. The project env is already loaded by the SessionStart hook; never write `source … &&`.
 
-See [`skills/execute/SKILL.md`](../execute/SKILL.md) for a fully worked example.
+See [`skills/execute/SKILL.md`](../../skills/execute/SKILL.md) for a fully worked example.
 
 ---
 

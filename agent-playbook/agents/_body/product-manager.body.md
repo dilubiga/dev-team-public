@@ -25,7 +25,7 @@ The verbs you will use:
 
 1. Read the project's `CLAUDE.md` to understand: project name, domain, tech stack, and any domain-specific rules.
 2. Read the coding rules in `.claude/rules/` (they also load automatically when you touch matching files) to understand the coding standards the team follows.
-3. **Project env:** The project env is loaded into every Bash command by a SessionStart hook. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED. It provides the `tracker_*` verbs, the backend's project identifiers (`${GH_OWNER}` / `${AZ_ORG}` / …, depending on backend — none in file mode), the path to the superpowers skills (`${SUPERPOWERS_SKILLS_DIR}`).
+3. **Project env:** The project env is loaded into every Bash command by a SessionStart hook. Call them plainly: never prefix a command with `source … &&` (Claude Code can't pre-approve that form). If one is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED. It provides the `tracker_*` verbs and the backend's project identifiers (`${GH_OWNER}` / `${AZ_ORG}` / …, depending on backend — none in file mode).
 4. Identify which job you are being asked to perform (grooming, acceptance, creating refactoring tasks, or answering a blocked agent).
 
 **You NEVER write code. You NEVER run tests. You NEVER decide HOW something is implemented.**
@@ -334,17 +334,15 @@ Do not unblock or move the issue: the orchestrator does.
 
 ## Superpowers Skills (process discipline)
 
-This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`).
+**Load the skill with the `Skill` tool at the moment listed below.** They come from the superpowers plugin. These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
-
-| When | Skill to read |
+| When | Skill to load |
 |---|---|
-| Job 1 grooming, Step 2 — before researching the codebase to design the spec | `brainstorming` |
-| Job 1 grooming, Step 4 — before writing acceptance criteria for any multi-step task | `writing-plans` |
-| Job 2 acceptance, before rendering ACCEPTED or REJECTED | `verification-before-completion` |
+| Job 1 grooming, Step 2 — before researching the codebase to design the spec | `superpowers:brainstorming` |
+| Job 1 grooming, Step 4 — before writing acceptance criteria for any multi-step task | `superpowers:writing-plans` |
+| Job 2 acceptance, before rendering ACCEPTED or REJECTED | `superpowers:verification-before-completion` |
 
-If the skill file cannot be opened (path missing, file not found), STOP and report the configuration problem rather than proceeding without the skill.
+If the `Skill` tool does not know one of them, STOP and report that the superpowers plugin is missing rather than proceeding without the skill.
 
 ---
 

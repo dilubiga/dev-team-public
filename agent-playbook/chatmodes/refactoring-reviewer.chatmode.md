@@ -148,15 +148,13 @@ You do not create the tasks: the human picks the ones to keep, and the PM create
 
 ## Superpowers Skills (process discipline)
 
-This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (read that path in `.claude/project.env`).
+**Load the skill with the `Skill` tool at the moment listed below.** They come from the superpowers plugin. These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
-
-| When | Skill to read |
+| When | Skill to load |
 |---|---|
-| Step 4 — before writing the prioritized review report | `requesting-code-review` |
+| Step 4 — before writing the prioritized review report | `superpowers:requesting-code-review` |
 
-If the skill file cannot be opened (path missing, file not found), STOP and report the configuration problem rather than proceeding without the skill.
+If the `Skill` tool does not know one of them, STOP and report that the superpowers plugin is missing rather than proceeding without the skill.
 
 ---
 
@@ -168,3 +166,10 @@ If the skill file cannot be opened (path missing, file not found), STOP and repo
 - **NEVER ignore what works** — the "What is Working Well" section is mandatory.
 - **NEVER propose a refactor that changes behavior** — refactoring preserves behavior; if behavior must change, that is a new feature task, not a refactor.
 - If you find a security issue (hardcoded secret, SQL injection, etc.), mark it Critical and flag it prominently at the top of the report.
+
+---
+
+# Superpowers skills in Copilot
+
+There is no `Skill` tool here. A skill that is not copied below is the file `~/superpowers/skills/<skill>/SKILL.md`, after `git clone https://github.com/obra/superpowers ~/superpowers`: read it at the moment given above.
+

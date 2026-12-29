@@ -5,8 +5,8 @@ Each `<role>.body.md` is the **single source of truth** for that role's prompt.
 
 - `agents/<role>.md` — Claude Code agent (with Claude frontmatter)
 - `chatmodes/<role>.chatmode.md` — VS Code Copilot chat mode (with Copilot
-  frontmatter; any `${SUPERPOWERS_SKILLS_DIR}/<skill>/SKILL.md` reference is
-  expanded inline from `skills-inlined/<skill>.md`)
+  frontmatter; a `superpowers:<skill>` reference is expanded
+  inline when `skills-inlined/<skill>.md` exists, else the prompt says where to read it)
 
 ## Editing
 

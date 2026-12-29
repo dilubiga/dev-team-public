@@ -56,7 +56,10 @@ teardown() { rm -rf "${TMPDIR}"; }
     grep -q 'INLINED-SKILL-MARKER' "${CHATMODES_OUT}/sample.chatmode.md"
     ! grep -q 'INLINED-SKILL-MARKER' "${AGENTS_OUT}/sample.md"
     # The Claude variant keeps the original skill reference
-    grep -q 'SUPERPOWERS_SKILLS_DIR' "${AGENTS_OUT}/sample.md"
+    grep -q 'superpowers:sample' "${AGENTS_OUT}/sample.md"
+    ! grep -q 'git clone' "${AGENTS_OUT}/sample.md"
+    # A skill without a snapshot: the Copilot variant says where to read it
+    grep -q '~/superpowers/skills/<skill>/SKILL.md' "${CHATMODES_OUT}/sample.chatmode.md"
 }
 
 @test "build-prompts: is idempotent" {

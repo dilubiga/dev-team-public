@@ -81,7 +81,7 @@ table above.
 | `### Agent Variant` (`agent_variant:`) | `file`, `github`, or `azure` — must match the tracker mode above |
 | `## Non-obvious Conventions` | Project-specific constraints beyond `.claude/rules/`, and optional inter-task ordering notes |
 
-The superpowers skills path is auto-detected by `env.sh` (override with `SUPERPOWERS_SKILLS_DIR` in `.claude/project.env`; install steps in `PORTING.md` §4e). Explanations of every config key: `PORTING.md` §3a.
+The superpowers skills are called by name, from the superpowers plugin (`PORTING.md` §4e). Explanations of every config key: `PORTING.md` §3a.
 
 ---
 
@@ -179,12 +179,6 @@ required):
 Verify your project's actual state names with:
 `az boards work-item show --id <existing-id> -o json | jq '.fields["System.State"]'`.
 `init-azure-tracker.sh` warns when the detected process template is not Agile.
-
-### 3f. Skills directory
-
-| Variable | What to enter |
-|---|---|
-| `SUPERPOWERS_SKILLS_DIR` | **Usually unset.** `env.sh` auto-detects, in order: an explicit value here, then `~/.claude/plugins/cache/claude-plugins-official/superpowers/*/skills` (Claude Code plugin), then `~/superpowers/skills`, `~/github/superpowers/skills`, `~/code/superpowers/skills`, `../../github/superpowers/skills`. Install: `/plugin install superpowers@claude-plugins-official` (Claude Code) or `git clone https://github.com/obra/superpowers ~/superpowers` (other tools). Override here with an absolute path only if auto-detect picks the wrong one. Verify with `ls "${SUPERPOWERS_SKILLS_DIR}/test-driven-development/SKILL.md"` after sourcing. |
 
 ---
 
@@ -307,7 +301,7 @@ with `System.State=New`.
 
 To save you a search:
 
-- `${GH_…}`, `${SUPERPOWERS_SKILLS_DIR}`, `${PY}`, `${PYTEST}`, etc. — these
+- `${GH_…}`, `${PY}`, `${PYTEST}`, etc. — these
   are runtime shell variables sourced from `.claude/env.sh` /
   `.claude/project.env`. You don't edit them inline; you set them once in
   `project.env`.
@@ -329,9 +323,8 @@ if [[ "${TRACKER_BACKEND}" == github-issues ]]; then
   echo "GH_OWNER=${GH_OWNER}, GH_REPO=${GH_REPO}, GH_PROJECT_NUMBER=${GH_PROJECT_NUMBER}"
   echo "GH_PROJECT_ID=${GH_PROJECT_ID}"
 fi
-ls "${SUPERPOWERS_SKILLS_DIR}" | head
 ```
 
-You should see `toolchain OK`, a list of skill directories, and — in
+You should see `toolchain OK` and — in
 github-issues mode only — all four GH values populated. If any line errors out, return to the table above and
 fill in what's missing — do not run `/execute` until it passes.

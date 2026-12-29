@@ -91,8 +91,8 @@ def plugin_settings(settings: dict) -> dict:
         new["hooks"] = hooks
     allow = new.setdefault("permissions", {}).setdefault("allow", [])
     allow[:] = [r for r in allow if r not in OLD_RULES]
-    if NEW_RULE not in allow:
-        allow.append(NEW_RULE)
+    skills = [r for r in json.loads(TEMPLATE.read_text(encoding="utf-8"))["permissions"]["allow"] if r.startswith("Skill(")]
+    allow += [r for r in (NEW_RULE, *skills) if r not in allow]
     excluded = new.get("sandbox", {}).get("excludedCommands")
     if excluded:
         excluded[:] = [c.replace(OLD_COMMAND, "dev_team ") for c in excluded]

@@ -10,5 +10,8 @@
       "source": "./agent-playbook",
       "description": "PM, engineer, tester, reviewers, writer and on-call: a gated pipeline from backlog to commit"
     }
+  ],
+  "allowCrossMarketplaceDependenciesOn": [
+    "claude-plugins-official"
   ]
 }

@@ -117,7 +117,7 @@ class RunConfig:
     timeout_s: int = 1800
     allow_denials: bool = False
     extra: tuple[str, ...] = ()
-    plugin_dir: str = ""
+    plugin_dirs: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.max_turns < 1 or self.max_budget_usd <= 0 or self.timeout_s < 1:
@@ -132,8 +132,8 @@ class RunConfig:
         cmd = ["claude", "-p", "--model", self.model, "--max-turns", str(self.max_turns),
                "--max-budget-usd", str(self.max_budget_usd), "--permission-mode", self.permission_mode,
                "--output-format", "json", "--strict-mcp-config"]
-        if self.plugin_dir:  # the same version as this script, installed or not
-            cmd += ["--plugin-dir", self.plugin_dir]
+        for folder in self.plugin_dirs:
+            cmd += ["--plugin-dir", folder]
         return [*cmd, *(("--agent", self.agent) if self.agent else ()), *self.extra]
 
 
@@ -333,11 +333,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if missing:
         parser.error(f"missing {', '.join(missing)}: only a role of the team has defaults")
     try:
-        plugin_dir = ""
+        plugin_dirs: tuple[str, ...] = ()
         if from_plugin(args.agent, Path.cwd()):
-            args.agent, plugin_dir = PLUGIN_PREFIX + role_of(args.agent), str(TEAM)
+            # This very version, installed or not. DEV_TEAM_PLUGIN_DIRS: its dependencies, when they are not installed.
+            others = os.environ.get("DEV_TEAM_PLUGIN_DIRS", "").split(os.pathsep)
+            args.agent, plugin_dirs = PLUGIN_PREFIX + role_of(args.agent), (str(TEAM), *filter(None, others))
         cfg = RunConfig(args.model, args.max_turns, args.max_budget_usd, args.permission_mode, args.agent, args.label,
-                        args.timeout, args.allow_denials, tuple(extra), plugin_dir)
+                        args.timeout, args.allow_denials, tuple(extra), plugin_dirs)
     except ValueError as exc:
         parser.error(str(exc))
     prompt = args.prompt if args.prompt is not None else sys.stdin.read()

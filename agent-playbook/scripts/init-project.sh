@@ -169,7 +169,7 @@ mkdir_if_absent() {
 
 seed_project_env() {
     # Seed project.env with the owner already filled in. This file holds the
-    # GitHub Project board IDs and the superpowers skills path — every agent
+    # GitHub Project board IDs — every agent
     # references it via env vars instead of hardcoding values.
     PROJECT_ENV_DST="${TARGET_DIR}/.claude/project.env"
     if [[ -f "${PROJECT_ENV_DST}" ]]; then

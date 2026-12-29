@@ -22,7 +22,7 @@ Before starting, verify:
    - `agent_variant:` is set (`file`, `github`, or `azure`) and matches `tracker:`
    - `batch_size` is set (default: 2)
    - `## QA Standards` section is present
-   - the superpowers skills directory resolves (`env.sh` exports `SUPERPOWERS_SKILLS_DIR`)
+   - the superpowers skills are available: `superpowers:test-driven-development` is in your skill list. If not, print `EXECUTE BLOCKED: install superpowers` and stop
 
 2. **Read `_docs/PROCESS.md`**, or `${CLAUDE_PLUGIN_ROOT}/process/PROCESS.md` if the project has none — this governs your behavior. If it conflicts with anything in this skill, `PROCESS.md` wins.
 

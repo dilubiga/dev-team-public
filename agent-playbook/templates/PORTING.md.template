@@ -44,7 +44,7 @@ Before the team can run, the host machine must have:
 - [ ] **Claude Code 2.1.345 or later** (`claude --version`): older versions don't give hooks the model name, so `model_sentinel.py` can't see a model switch
 - [ ] **Python toolchain available**: `python` / `python3` / `py` on PATH (or installed at one of the locations probed by `env.sh:_find_python`)
 - [ ] **`pytest`, `ruff`, `black`, `isort` installed** in that interpreter (verifiable via `source .claude/env.sh && check_toolchain`)
-- [ ] **Superpowers skills present** at the path declared by `${SUPERPOWERS_SKILLS_DIR}` in `project.env` — each subdirectory should contain a `SKILL.md`
+- [ ] **Superpowers plugin installed** (see §4e)
 - [ ] **`jq` installed** — used by every `gh project item-list … | jq …` pipeline and by the Azure backend's WIQL parsing
 - [ ] **`bats-core` installed** _(only if you want to run the tracker test suite — `make test-tracker`)_: `sudo apt-get install bats` / `brew install bats-core`, or `npm install -g --ignore-scripts bats@1.11.1` (pinned, no install scripts)
 
@@ -79,11 +79,7 @@ These explanations used to live as comments inside `CLAUDE.md`; they moved here 
 
 **Coding standards.** Formerly `See: .claude/copilot-instructions.md`. Now `.claude/rules/*.md`, loaded by path; `.claude/copilot-instructions.md` is the same text generated for Copilot.
 
-**Skills path.** Source: https://github.com/obra/superpowers. Install once per host:
-- Claude Code: `/plugin install superpowers@claude-plugins-official`
-- Other tools: `git clone https://github.com/obra/superpowers ~/superpowers`
-
-`env.sh` auto-detects the install path. Override it by setting `SUPERPOWERS_SKILLS_DIR` in `.claude/project.env` (see §4e).
+**Skills.** The agents load `superpowers:<skill>` by name, from the superpowers plugin (see §4e).
 
 **`batch_size`** — how many tasks `/execute` processes per batch (default: 2).
 
@@ -113,7 +109,7 @@ After On-Call runs (or you fill in `.claude/project.env` by hand), the resolved 
 ## 4. Edit `.claude/project.env` _MANUAL + scriptable_
 
 This is the file that tells every agent which GitHub project board to talk
-to and where to find the superpowers skills. `init-project.sh` populated
+to. `init-project.sh` populated
 `GH_OWNER` automatically; the rest is yours.
 
 ### 4a. Repo identity (manual)
@@ -200,42 +196,18 @@ If any option is missing on your board, **create it on the board first** — do
 not invent placeholders in `project.env`. The agents will fail loudly if an
 ID is unset.
 
-### 4e. Install superpowers and verify the skills path
+### 4e. Install superpowers
 
 The dev-team uses [obra/superpowers](https://github.com/obra/superpowers) for
-process discipline (TDD, brainstorming, debugging, …).
+process discipline (TDD, brainstorming, debugging, …). Agents call its skills by
+name, such as `superpowers:test-driven-development`; there is no path to set.
 
-**Install once per host** — pick whichever fits your tool:
+- **dev-team plugin:** nothing to do, superpowers is a dependency and is installed with it.
+- **Copied files, Claude Code:** `/plugin install superpowers@claude-plugins-official`
+- **Copilot:** `git clone https://github.com/obra/superpowers ~/superpowers`
 
-```bash
-# Claude Code (preferred):
-/plugin install superpowers@claude-plugins-official
-
-# Other tools (Copilot CLI, etc.):
-git clone https://github.com/obra/superpowers ~/superpowers
-```
-
-`env.sh` auto-detects the install — you usually do **not** need to set
-`SUPERPOWERS_SKILLS_DIR` by hand. It checks, in order:
-
-1. `SUPERPOWERS_SKILLS_DIR` if you set it in `project.env` (overrides everything)
-2. `~/.claude/plugins/cache/claude-plugins-official/superpowers/*/skills` (Claude Code plugin path; latest version wins)
-3. `~/superpowers/skills`, `~/github/superpowers/skills`, `~/code/superpowers/skills`, `../../github/superpowers/skills`
-
-Verify the resolution succeeded:
-
-```bash
-source .claude/env.sh
-ls "${SUPERPOWERS_SKILLS_DIR}/test-driven-development/SKILL.md"
-```
-
-If neither auto-detect nor an explicit override resolves, `env.sh` prints a
-warning pointing at this section. Set `SUPERPOWERS_SKILLS_DIR` manually in
-`project.env` to an absolute path to override:
-
-```bash
-export SUPERPOWERS_SKILLS_DIR="/absolute/path/to/superpowers/skills"
-```
+To check, type `/superpowers:` in Claude Code: the skills are listed. A
+`SUPERPOWERS_SKILLS_DIR` line left in an older `project.env` does nothing.
 
 ### 4f. Required GitHub Issue labels _MANUAL_
 
@@ -362,7 +334,6 @@ source .claude/env.sh
 check_toolchain && echo "toolchain OK"
 echo "GH_OWNER=${GH_OWNER}, GH_REPO=${GH_REPO}, GH_PROJECT_NUMBER=${GH_PROJECT_NUMBER}"
 echo "GH_PROJECT_ID=${GH_PROJECT_ID}"
-ls "${SUPERPOWERS_SKILLS_DIR}" | head
 ```
 
 You should see:

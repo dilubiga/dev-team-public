@@ -176,7 +176,8 @@ The project keeps only what describes it: `.claude/settings.json`, `.claude/proj
 - **From copied files:** commit, then run `python agent-playbook/scripts/migrate_to_plugin.py /path/to/project` from a clone. It reports first; `--apply` moves the old copies to a backup folder and keeps your settings. It refuses while one of the team's files is customised.
 - **Copilot** needs files in the repository: use the copying mode below.
 - Permission rules (`deny`, `ask`) and `.claude/rules/` cannot come from a plugin. A new version does not change them in your project.
-- To try a local clone: `claude --plugin-dir /path/to/dev-team-public/agent-playbook`.
+- **superpowers** is a dependency, installed with the plugin from Anthropic's `claude-plugins-official` marketplace. There is no version range: superpowers tags its releases `v7.1.0`, and a range needs `superpowers--v7.1.0`. The marketplace pins a commit, so its maintainers decide when the version moves. If superpowers is removed, Claude Code disables dev-team too, **guards included**: `run_headless.py` then finds no agent and starts nothing, but an open session only shows a plugin error. Cost: about 1,600 tokens per session for the two plugins, then 1,000 to 6,000 for each skill an agent loads.
+- To try a local clone, load both: `claude --plugin-dir /path/to/dev-team-public/agent-playbook --plugin-dir /path/to/superpowers`, with `DEV_TEAM_PLUGIN_DIRS=/path/to/superpowers` set, so the agents started by `/dev-team:execute` get it too.
 
 ### Quick Start — File mode
 
@@ -273,7 +274,6 @@ In `CLAUDE.md`: project name / overview / tech stack / architecture / domain rul
 In `.claude/project.env`, `init-project.sh` already filled in `GH_OWNER` from `gh api user`. Resolve and fill in:
 - `GH_REPO`, `GH_PROJECT_NUMBER`, `GH_PROJECT_ID`
 - The `GH_FIELD_*`, `GH_PIPELINE_*`, `GH_AGENT_*`, `GH_STATUS_*` IDs
-- `SUPERPOWERS_SKILLS_DIR` if your skills don't live at the default relative path
 
 The exact `gh project field-list` commands that produce each ID are documented in the per-project `.claude/PORTING.md` §4 (also seeded by `init-project.sh`).
 
@@ -410,13 +410,12 @@ auto-sources `.claude/project.env` at the start of every agent run.
 - `GH_OWNER`, `GH_REPO`, `GH_PROJECT_NUMBER`, `GH_PROJECT_ID` — repo and board identity
 - `GH_FIELD_PIPELINE`, `GH_FIELD_AGENT`, `GH_FIELD_STATUS`, `GH_FIELD_QA_CYCLE` — board field IDs
 - `GH_PIPELINE_*`, `GH_AGENT_*`, `GH_STATUS_*` — single-select option IDs
-- `SUPERPOWERS_SKILLS_DIR` — where the [obra/superpowers](https://github.com/obra/superpowers) skills are installed (auto-detected by `env.sh` from the Claude Code plugin path or common git-clone locations; override here only if needed)
 
 > **Install superpowers** (one-time, host-wide):
 > - **Claude Code:** `/plugin install superpowers@claude-plugins-official`
 > - **Other tools** (Copilot CLI, etc.): `git clone https://github.com/obra/superpowers ~/superpowers`
 >
-> `env.sh` finds it automatically in either case.
+> With the dev-team plugin, superpowers is a dependency: it is installed at the same time.
 
 **What every agent does at startup:**
 
@@ -431,8 +430,8 @@ After that, in github-issues mode, agents address the GitHub board with
 **What every agent references for process discipline:**
 
 Each agent's prompt includes a "Superpowers Skills" table that maps
-specific workflow steps to obra/superpowers skill files at
-`${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md`. Examples:
+specific workflow steps to obra/superpowers skills, called
+by name with the `Skill` tool: `superpowers:<skill>`. Examples:
 
 | Agent | Skill | When |
 |---|---|---|

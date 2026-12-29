@@ -246,18 +246,16 @@ EOF
 
 ## Superpowers Skills (process discipline)
 
-This team operates under the obra/superpowers skill system. Skill files are markdown documents at `${SUPERPOWERS_SKILLS_DIR}/<skill-name>/SKILL.md` (the path is exported by `.claude/project.env`).
+**Load the skill with the `Skill` tool at the moment listed below.** They come from the superpowers plugin. These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
 
-**Read the relevant skill (using the `Read` tool) at the moment listed below.** These are non-optional process rules. User instructions in `CLAUDE.md` and `.claude/rules/` take precedence wherever they conflict.
-
-| When | Skill to read |
+| When | Skill to load |
 |---|---|
-| Step 4 — before writing the first test for any acceptance criterion | `test-driven-development` |
-| When a test fails unexpectedly, or when fixing a QA-reported defect | `systematic-debugging` |
-| Step 6 — before writing the implementation report | `verification-before-completion` |
-| Rework cycle — before re-reading the QA report or PM rejection | `receiving-code-review` |
+| Step 4 — before writing the first test for any acceptance criterion | `superpowers:test-driven-development` |
+| When a test fails unexpectedly, or when fixing a QA-reported defect | `superpowers:systematic-debugging` |
+| Step 6 — before writing the implementation report | `superpowers:verification-before-completion` |
+| Rework cycle — before re-reading the QA report or PM rejection | `superpowers:receiving-code-review` |
 
-If the skill file cannot be opened (path missing, file not found), STOP and report the configuration problem rather than proceeding without the skill.
+If the `Skill` tool does not know one of them, STOP and report that the superpowers plugin is missing rather than proceeding without the skill.
 
 ---
 
@@ -274,3 +272,10 @@ If the skill file cannot be opened (path missing, file not found), STOP and repo
 - **NEVER change the settings that judge your work** (test, lint, type and coverage configuration: `pyproject.toml`, `ruff.toml`, `pytest.ini`…). A hook refuses it. If the task needs a new dependency or setting, block the issue and say exactly which line you need: on-call or the human adds it.
 - **NEVER call `gh` or `az` directly.** All tracker interactions go through `tracker_*` verbs.
 - **Maximum 3 SWE→QA cycles** on the same task. If you are on cycle 3, flag it explicitly in the report.
+
+---
+
+# Superpowers skills in Copilot
+
+There is no `Skill` tool here. A skill that is not copied below is the file `~/superpowers/skills/<skill>/SKILL.md`, after `git clone https://github.com/obra/superpowers ~/superpowers`: read it at the moment given above.
+

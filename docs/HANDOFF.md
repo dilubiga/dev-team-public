@@ -59,7 +59,8 @@
       Piège : Claude Code ignore `CLAUDE.md` et `.claude/rules/` dans le dossier temporaire (scratchpad) d'une session. Faire les essais ailleurs.
     - « NEVER », « STOP » et « MUST » remplacés par des phrases normales, avec leur raison.
     - `PROCESS.md` décrit les trois modes de suivi, et le technical-writer dans tous les modes.
-16. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+16. ~~**GitHub**~~ : fait le 2026-12-29. Les actions de la CI sont épinglées par SHA. La règle `protect-main` impose une PR et le contrôle `playbook`, et interdit la suppression et le force-push de `main`.
+    - Ne pas exiger la relecture des Code Owners tant qu'il n'y a qu'un propriétaire : GitHub interdit d'approuver ses propres PR, plus rien ne pourrait être fusionné. À activer avec un deuxième relecteur.
 
 ## Pas vérifié
 - Le plugin installé depuis GitHub (`/plugin install`) et sa mise à jour : seul `--plugin-dir` a été essayé.

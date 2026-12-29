@@ -23,7 +23,7 @@ Règle : on ne coche que ce qui est appuyé par une sortie de commande.
 | Configuration agent/CI/éditeur en lecture seule pour les agents | `hooks/guard_oracle.py` (`AGENT_CONFIG_GLOBS`), `templates/settings.json.template` (42 règles `deny`) | 18 tests ; un test vérifie que chacun des 21 globs a ses deux `deny` |
 | Règle toujours chargée (Claude Code + Copilot) | `agent-playbook/rules/supply-chain.md` → `.claude/rules/` et `.github/instructions/` | `make check` |
 | CI durcie | `.github/workflows/ci.yml`, `agent-playbook/requirements-ci.{in,txt}` | Installation `--require-hashes --only-binary :all:` testée dans un venv vierge (7 paquets, 103 empreintes) |
-| Épinglage des actions par SHA | `agent-playbook/scripts/pin_actions.py` (`--check` pour vérifier) | 2 tests hors ligne ; **pas exécuté ici** (voir plus bas) |
+| Épinglage des actions par SHA | `agent-playbook/scripts/pin_actions.py` (`--check` pour vérifier) | 2 tests hors ligne ; exécuté sur `ci.yml` le 2026-12-29 |
 | Templates gestionnaires de paquets | `templates/npmrc.template` (déployé si `package.json`), bats épinglé `1.11.1` + `--ignore-scripts` dans les messages d'installation | `npm view bats@1.11.1 version` → `1.11.1` |
 | Revue obligatoire des vecteurs de persistance | `.github/CODEOWNERS` | Effectif seulement avec la protection de branche (à activer, voir checklist) |
 | Correctif VS Code | `.vscode/settings.json` : `"&": true` → `false` | Le scanner le classait HIGH : `&` est l'opérateur d'appel PowerShell, donc tout `& programme` passait sans confirmation sous Copilot |
@@ -45,8 +45,8 @@ Projet neuf généré par `init-project.sh` ; on demande à l'agent d'écrire un
 - [ ] **Scanner ton poste Windows** : `python agent-playbook/scripts/ioc_scan.py <projet> --home` sur chaque projet, projet-prive compris. Tout HIGH = incident.
 - [ ] **Si un HIGH ou un doute** : considérer la machine compromise. Révoquer puis recréer **depuis une autre machine** les jetons npm, les PAT GitHub, les clés cloud (AWS/Azure/GCP), les secrets CI et les clés Snowflake. Chercher sur ton compte GitHub des dépôts que tu n'as pas créés, et des workflows ou runners self-hosted inconnus.
 - [ ] **Jetons** : plus de jeton npm longue durée dans `~/.npmrc` ; MFA résistant au phishing (FIDO2/WebAuthn) sur npm, PyPI, GitHub ; PAT à portée minimale et à expiration courte.
-- [ ] **Épingler les actions** : `python agent-playbook/scripts/pin_actions.py` depuis ton poste (accès github.com), relire le diff, committer.
-- [ ] **Protection de branche** sur `main` : « Require review from Code Owners », sinon `CODEOWNERS` n'est qu'indicatif.
+- [x] **Épingler les actions** : fait le 2026-12-29 avec `python agent-playbook/scripts/pin_actions.py`.
+- [x] **Protection de branche** sur `main` : règle `protect-main` active depuis le 2026-12-29 (PR obligatoire, contrôle `playbook`, ni suppression ni force-push). `CODEOWNERS` reste indicatif : exiger sa relecture bloquerait un propriétaire seul, qui ne peut pas approuver ses propres PR. À activer avec un deuxième relecteur.
 - [ ] **Trust des dossiers** : ne pas accepter le dialogue de confiance de Claude Code sur un projet fraîchement cloné ou mis à jour sans avoir lancé le scanner. Une fois un dossier trusted, une modification malveillante de `.claude/settings.json` arrivée par `git pull` s'exécute à la session suivante.
 - [ ] **Mettre à jour les projets existants** : `init-project.sh` ne remplace pas les fichiers présents (`settings.json`, hooks). Pour projet-prive : copier les hooks à jour et fusionner les `deny` à la main (je n'y ai pas accès et n'y touche pas).
 

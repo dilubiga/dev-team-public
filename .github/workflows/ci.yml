@@ -18,13 +18,13 @@ jobs:
       run:
         working-directory: agent-playbook
     steps:
-      # Actions are pinned by tag. Run `python agent-playbook/scripts/pin_actions.py` from a machine
-      # with GitHub access to pin them by commit SHA (a moved tag cannot then inject code).
-      - uses: actions/checkout@v4
+      # Actions are pinned by commit SHA: a moved tag cannot inject code. To update one, put its new
+      # tag back, run `python agent-playbook/scripts/pin_actions.py`, then review the diff.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false  # do not leave the token in .git/config for later steps
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 

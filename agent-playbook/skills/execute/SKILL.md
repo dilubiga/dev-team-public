@@ -7,7 +7,7 @@ description: Runs the full PM→SWE→QA review→Tester→PM→TechWriter pipel
 
 You are the **orchestrator**. Your job is to drive the development pipeline from backlog to committed code. You coordinate agents — you do not write code, review specs, or make acceptance decisions yourself.
 
-This skill is **backend-agnostic**: every issue / work-item operation goes through the `tracker_*` verbs. The dispatcher routes to the file / GitHub / Azure backend based on `${TRACKER_BACKEND}`, derived from the `tracker:` line in `CLAUDE.md`. **Never call `gh` or `az` directly.**
+This skill is **backend-agnostic**: every issue / work-item operation goes through the `tracker_*` verbs. The dispatcher routes to the file / GitHub / Azure backend based on `${TRACKER_BACKEND}`, derived from the `tracker:` line in `CLAUDE.md`. Do not call `gh` or `az` directly: labels and board would disagree.
 
 Announce at start: `Running the /execute pipeline (backend: ${TRACKER_BACKEND}).`
 
@@ -17,9 +17,8 @@ Announce at start: `Running the /execute pipeline (backend: ${TRACKER_BACKEND}).
 
 Before starting, verify:
 
-1. **Read `CLAUDE.md`** — confirm the project is configured:
+1. **Check `CLAUDE.md`** (already in your context) — the project is configured:
    - `tracker:` is one of `file`, `github-issues`, `azure-boards`
-   - `agent_variant:` is set (`file`, `github`, or `azure`) and matches `tracker:`
    - `batch_size` is set (default: 2)
    - `## QA Standards` section is present
    - the superpowers skills are available: `superpowers:test-driven-development` is in your skill list. If not, print `EXECUTE BLOCKED: install superpowers` and stop
@@ -59,7 +58,7 @@ Before starting, verify:
    If every state is empty:
    ```
    EXECUTE COMPLETE: No issues in the pipeline. Create your first task and re-run /execute.
-     - file mode:    cp .claude/templates/task.todo.md tracker/001-your-task.todo.md
+     - file mode:    copy .claude/templates/task.todo.md to tracker/001-your-task.todo.md, or the command below
      - github mode:  tracker_create_issue --title '…' --body '…' --type feature --priority medium --role pm --state needs-grooming
      - azure mode:   same tracker_create_issue invocation as github
    ```

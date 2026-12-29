@@ -28,7 +28,7 @@ If the skill is meant to be invoked by another skill (e.g. as a sub-routine), sa
 
 Every pipeline-driving skill should:
 
-1. Read `CLAUDE.md` and verify the configuration the skill depends on (tracker mode, agent_variant, batch_size, QA standards, skills path).
+1. Check in `CLAUDE.md` (already in your context) the configuration the skill depends on (tracker mode, batch_size, QA standards, skills path).
 2. Run `team_preflight`: it checks the toolchain and the tracker backend, and prints what to fix. The project env is already loaded by the SessionStart hook; never write `source … &&`.
 
 See [`skills/execute/SKILL.md`](../../skills/execute/SKILL.md) for a fully worked example.

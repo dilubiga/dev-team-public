@@ -207,7 +207,7 @@ Open `/path/to/your-project/CLAUDE.md` and fill in:
 - Commands (defaults are pre-filled)
 - Architecture notes
 - Non-obvious conventions
-- Leave `tracker:` and `agent_variant:` at their `file` defaults
+- Leave `tracker:` at its `file` default
 
 #### 3. Create your first task
 
@@ -269,7 +269,7 @@ bash ./agent-playbook/scripts/init-project.sh "/c/Users/<you>/projects/your-proj
 
 #### 2. Fill in CLAUDE.md and `.claude/project.env`
 
-In `CLAUDE.md`: project name / overview / tech stack / architecture / domain rules. Set `agent_variant: github`.
+In `CLAUDE.md`: project name / overview / tech stack / architecture / domain rules. Set `tracker: github-issues`.
 
 In `.claude/project.env`, `init-project.sh` already filled in `GH_OWNER` from `gh api user`. Resolve and fill in:
 - `GH_REPO`, `GH_PROJECT_NUMBER`, `GH_PROJECT_ID`
@@ -331,7 +331,7 @@ bash ./agent-playbook/scripts/init-project.sh /path/to/your-project quant-financ
 
 #### 2. Fill in CLAUDE.md and `.claude/project.env`
 
-In `CLAUDE.md`: project name / overview / tech stack / architecture / domain rules. Set `agent_variant: azure` and fill in the `azdo_*` block (org / project / repo, plus optional area-path / iteration-path / work-item-type).
+In `CLAUDE.md`: project name / overview / tech stack / architecture / domain rules. Set `tracker: azure-boards` and fill in the `azdo_*` block (org / project / repo, plus optional area-path / iteration-path / work-item-type).
 
 In `.claude/project.env`, paste the `AZ_*` exports printed by `azdo-setup.sh` in step 0. Optionally set `AZ_STATE_*` if your process template isn't Agile.
 

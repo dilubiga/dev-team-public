@@ -43,7 +43,7 @@ Apply these rules when generating or refactoring code and tests.
   - Avoid per-row iteration; express logic through Polars expressions (`pl.col`, `pl.when`, `.over()`, etc.).
 - **Pandas** is allowed only when a third-party library requires a `DataFrame`. Convert at the boundary:
   `polars_df.to_pandas()` / `pl.from_pandas(pandas_df)` — keep core logic in Polars.
-- **NumPy RNG**: always use `np.random.default_rng()`. NEVER use legacy `np.random.seed()` or bare
+- **NumPy RNG**: always use `np.random.default_rng()`. Not the legacy `np.random.seed()` or bare
   `np.random.*` random calls.
 - Prefer NumPy vectorization where Polars expressions don't apply; avoid `.apply` unless strongly justified.
 - Benchmark critical paths; avoid premature optimization, but keep scalability in mind.

@@ -13,7 +13,9 @@ reference project and sorts each file:
     review     customised: left alone, compare it with the reference by hand
     obsolete   no longer used by the team; left in place, delete it yourself
 
-``--apply`` does the first two, requires a clean git tree, and never commits.
+``--apply`` does the first two, requires a clean git tree, and never commits. It also
+takes the retired ``agent_variant:`` line out of CLAUDE.md: it repeated ``tracker:``,
+nothing reads it any more, and it could say the opposite.
 The reference is kept in ``--reference`` (outside the project) for the diffs.
 """
 
@@ -22,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import logging
+import re
 import shutil
 import subprocess
 import sys
@@ -89,6 +92,18 @@ def make_plan(project: Path, reference: Path, blobs: frozenset[str]) -> Plan:
     return Plan(tuple(add), tuple(replace), tuple(review), tuple(obsolete))
 
 
+def without_agent_variant(project: Path) -> str | None:
+    """CLAUDE.md without the retired key, or None when there is nothing to change."""
+    path = project / "CLAUDE.md"
+    old = path.read_bytes().decode("utf-8") if path.is_file() else ""
+    new = re.sub(r"(?m)^agent_variant:[^\n]*(?:\n|\Z)", "", old)
+    if new == old:
+        return None
+    tracker = re.search(r"(?m)^tracker:[ \t]*([\w-]+)", old)
+    LOG.info("CLAUDE.md: `agent_variant:` goes, `tracker: %s` decides alone", tracker[1] if tracker else "file (default)")
+    return new
+
+
 def is_clean(project: Path) -> bool:
     proc = subprocess.run(["git", "status", "--porcelain"], cwd=project, capture_output=True,
                           encoding="utf-8", errors="replace", check=False)
@@ -122,13 +137,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "agents: their new files no longer carry the role guards.")
     if plan.review:
         LOG.info("\nCompare with: git diff --no-index <project file> %s/<same path>", reference.as_posix())
+    claude_md = without_agent_variant(project)
     if not args.apply:
         LOG.info("\nNothing written. Add --apply to add and replace.")
         return 0
     for name in (*plan.add, *plan.replace):
         (project / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(reference / name, project / name)
-    LOG.info("\n%d file(s) written, not committed. Review with git diff.", len(plan.add) + len(plan.replace))
+    if claude_md is not None:
+        (project / "CLAUDE.md").write_bytes(claude_md.encode("utf-8"))
+    LOG.info("\n%d file(s) written, not committed. Review with git diff.",
+             len(plan.add) + len(plan.replace) + (claude_md is not None))
     return 0
 
 

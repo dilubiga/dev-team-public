@@ -80,7 +80,6 @@ table above.
 | `### GitHub Project` block (`github_project_action`, `github_project_name`, `github_project_number`) | Only fill in when using `github-issues` mode and BEFORE running the on-call agent for repo init |
 | `<!-- project: [OWNER]/N -->` and `<!-- repo: [OWNER]/[REPO_NAME] -->` | Replace `[OWNER]`, `N`, `[REPO_NAME]` with real values once known (init-project.sh does this for you in `--github` mode) |
 | `### Azure DevOps Project` block (`azdo_org`, `azdo_project`, `azdo_repo`, optional `azdo_area_path` / `azdo_iteration_path` / `azdo_work_item_type`) | Only fill in when using `azure-boards` mode. The org/project/repo must already exist in ADO. |
-| `### Agent Variant` (`agent_variant:`) | `file`, `github`, or `azure` — must match the tracker mode above |
 | `## Non-obvious Conventions` | Project-specific constraints beyond `.claude/rules/`, and optional inter-task ordering notes |
 
 The superpowers skills are called by name, from the superpowers plugin (`PORTING.md` §4e). Explanations of every config key: `PORTING.md` §3a.

@@ -182,6 +182,28 @@ def test_migration_moves_the_copies_and_keeps_the_rest(copied: Path, tmp_path: P
     assert migrate_to_plugin.plugin_settings(settings) == settings  # a second run changes nothing
 
 
+def test_migration_retires_agent_variant_and_refreshes_untouched_rules(copied: Path, tmp_path: Path,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    rules = copied / ".claude" / "rules"
+    current = (rules / "general.md").read_bytes()
+    (rules / "general.md").write_text("an older version\n", encoding="utf-8")
+    (rules / "python.md").write_text("ours\n", encoding="utf-8")
+    known = migrate_to_plugin.known_blobs() | {migrate_to_plugin.blob_id(b"an older version\n")}
+    monkeypatch.setattr(migrate_to_plugin, "known_blobs", lambda: known)
+    claude_md = copied / "CLAUDE.md"
+    text = claude_md.read_text(encoding="utf-8")
+    claude_md.write_text(text.replace("tracker: file\n", "tracker: file\nagent_variant: github\n"), encoding="utf-8")
+    commit(copied)
+    assert migrate_to_plugin.main([str(copied)]) == 0
+    assert "agent_variant" in claude_md.read_text(encoding="utf-8")  # a report writes nothing
+    backup = tmp_path / "backup"
+    assert migrate_to_plugin.main([str(copied), "--apply", "--backup", str(backup)]) == 0
+    assert claude_md.read_text(encoding="utf-8") == text
+    assert (rules / "general.md").read_bytes() == current
+    assert (rules / "python.md").read_text(encoding="utf-8") == "ours\n"
+    assert "agent_variant" in (backup / "CLAUDE.md").read_text(encoding="utf-8")
+
+
 def test_migration_refuses_customised_files_and_dirty_trees(copied: Path, tmp_path: Path) -> None:
     (copied / ".claude" / "agents" / "tester.md").write_text("customised\n", encoding="utf-8")
     before = files(copied)

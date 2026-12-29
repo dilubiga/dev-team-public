@@ -8,7 +8,7 @@ applyTo: '**'
 
 `env.sh`, from the dev-team plugin or copied to `.claude/env.sh`, resolves the Python toolchain the same way on every host (notably Git Bash on Windows, where `pytest` and `ruff` are often not on PATH) and defines the `tracker_*` verbs.
 
-- **Claude Code**: a SessionStart hook loads it into every Bash command. Call the functions plainly. Never write `source .claude/env.sh && …`: Claude Code can't approve that form from an allow rule.
+- **Claude Code**: a SessionStart hook loads it into every Bash command. Call the functions plainly. Never write `source .claude/env.sh && …`: Claude Code can't approve that form from an allow rule. If a function is `command not found`, run `source .claude/env.sh` once on its own and retry; if it is still missing, report BLOCKED.
 - **Copilot or your own terminal** (projects with the copied file): run `source .claude/env.sh` once per shell first.
 
 Use these functions, never the bare binary name:
@@ -31,7 +31,19 @@ Use these functions, never the bare binary name:
 
 ## Tracker
 
-Issue / task state goes through the `tracker_*` verbs (loaded by `.claude/env.sh`), never through `gh` or `az` directly. The same verbs work in file, GitHub and Azure modes.
+Read and change issues with the `tracker_*` verbs (loaded like the toolchain), not with `gh` or `az`: a verb changes the state, the role and the board column together, and a direct call leaves them in disagreement. The same verbs work in file, GitHub and Azure modes, so you never need to know which one is active. In file mode, "comment on the issue" adds the text to the task's file in `tracker/`.
+
+Post a comment in exactly this form, as a Bash command of its own (no variable, no `echo`, nothing before or after):
+
+```bash
+tracker_comment_issue --id 7 --body "$(cat <<'EOF'
+## Title
+Text.
+EOF
+)"
+```
+
+Claude Code refuses a quoted text with a line starting with `#`, and one refused command marks your whole run as blocked. Nothing is expanded inside the heredoc: paste values, not `$(…)`.
 
 ## MCP servers
 

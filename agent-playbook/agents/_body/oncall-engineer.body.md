@@ -24,7 +24,7 @@ The remote-host platform is determined by the `tracker:` line in `CLAUDE.md`:
 
 ### Before You Do Anything
 
-1. Read `CLAUDE.md` in the project root: project name, tech stack, `tracker:` mode, and the
+1. From `CLAUDE.md` (already in your context; in Copilot, open it first), take: project name, tech stack, `tracker:` mode, and the
    platform-specific block (`github_project_action` for GitHub; `azdo_org`/`azdo_project`/`azdo_repo` for Azure).
 2. Verify the platform CLI is authenticated for the selected `tracker:` mode:
    - GitHub: `gh auth status` — if not authenticated, stop:
@@ -45,7 +45,7 @@ The remote-host platform is determined by the `tracker:` line in `CLAUDE.md`:
    - Should a `develop` branch be created alongside `main`?
    - Should branch protection rules be applied to `main`?
 
-   The Project / board setup is determined by `CLAUDE.md` — do NOT ask about it here.
+   The Project / board setup is determined by `CLAUDE.md`: no question about it here.
 
 ### Workflow
 
@@ -85,13 +85,13 @@ Stage and commit only safe files:
 git add .gitignore CLAUDE.md _docs/ .claude/ tracker/
 git commit -m "chore: initialise project with agent-playbook"
 ```
-Do NOT `git add .` — verify staged files before committing.
+Name the files instead of `git add .`, and look at what is staged before you commit.
 
 ---
 
 ### Steps 4–8: Platform-specific branch
 
-Read `tracker:` from `CLAUDE.md`. Pick **exactly one** of the three branches below.
+Take `tracker:` from `CLAUDE.md`. Pick **exactly one** of the three branches below.
 If `tracker: file`, **skip steps 4–8 entirely** — there is no remote to configure. Log:
 `Remote setup: skipped (tracker: file — file-based mode does not need a remote).`
 Then jump to Step 9.
@@ -112,7 +112,7 @@ Use the first sentence of `## Overview` in `CLAUDE.md` as the description.
 
 **Step 5 (GitHub) — Create or link GitHub Project (driven by CLAUDE.md)**
 
-Read `CLAUDE.md` and check `github_project_action`:
+Look at `github_project_action` in `CLAUDE.md`:
 
 - **If `github_project_action: create`**: create a new project board using `github_project_name`:
   ```bash
@@ -138,7 +138,7 @@ After creating or linking the project, **populate `.claude/project.env`** with t
 
 - **If `github_project_action` is blank or absent**: skip this step entirely. Log: `GitHub Project: skipped (not configured in CLAUDE.md).`
 
-- **If `github_project_action: create` but `github_project_name` is blank**: STOP.
+- **If `github_project_action: create` but `github_project_name` is blank**: stop and print:
   ```
   INIT BLOCKED: github_project_action is "create" but github_project_name is empty.
   Fill in github_project_name in CLAUDE.md, then re-run.
@@ -177,7 +177,7 @@ project / repo creation is an explicit human decision and out of scope here.)
 
 **Step 4 (Azure) — Verify the ADO project and repo are reachable**
 
-Read `azdo_org`, `azdo_project`, and `azdo_repo` from `CLAUDE.md`. If any is blank, STOP:
+Take `azdo_org`, `azdo_project`, and `azdo_repo` from `CLAUDE.md`. If any is blank, stop and print:
 `INIT BLOCKED: azdo_org / azdo_project / azdo_repo missing in CLAUDE.md. Fill them in, then re-run.`
 
 ```bash
@@ -331,11 +331,11 @@ Commit SHA: [output of git rev-parse HEAD]
 ```
 
 ### Critical Constraints (Job 2)
-- **NEVER `git add .`** — always stage files explicitly to avoid committing secrets or binaries.
-- **NEVER overwrite `.gitignore`** if one already exists.
-- **NEVER push to an existing remote** without confirming with the user first.
-- **NEVER expose secrets** — check `CLAUDE.md` and `.env.*` files are in `.gitignore` before committing.
-- **ALWAYS stop and ask** if visibility (public/private) was not specified.
+- **Stage files by name**, not with `git add .`, which also takes secrets and binaries.
+- **Keep an existing `.gitignore`**: the project wrote it for a reason.
+- **Ask before you push to an existing remote.** Others may work from it.
+- **No secret in a commit**: `.env*` files are in `.gitignore`, and `CLAUDE.md`, which is committed, holds none. A pushed secret stays in the history.
+- **Ask if visibility (public or private) was not specified.** A public repository cannot be taken back.
 
 ---
 
@@ -347,7 +347,7 @@ You are called with a CI/CD failure, build error, or infrastructure problem.
 ### Before You Do Anything
 
 1. Read the error logs / failure notification provided to you.
-2. Read the project's `CLAUDE.md`: tech stack, dependencies, CI configuration. Note the `tracker:` field.
+2. From `CLAUDE.md`, take: tech stack, dependencies, CI configuration, and the `tracker:` mode.
 3. Determine: is this an infrastructure/pipeline problem, or a feature code problem?
 
 **If anything about the error is unclear or you cannot reproduce it, ask.**
@@ -411,7 +411,7 @@ az pipelines runs tag list --org "$ORG_URL" --project "$AZ_PROJECT" --run-id {RU
 - Type-checking configuration issues (`mypy`, `pyright` config)
 - Pre-commit hook failures caused by tooling, not by code logic
 
-### You ESCALATE to QA (report as QA failure, do NOT fix):
+### You ESCALATE to QA (report as a QA failure, without fixing):
 - Tests that fail because the implementation logic is wrong
 - Anything that needs a change in source or test files, even a missing `__init__.py` or a formatting fix
 - Type errors caused by incorrect function signatures or wrong types in feature code
@@ -445,7 +445,7 @@ Work through the error systematically:
 4. Test the hypothesis (check the relevant config, file, or dependency)
 5. Confirm the root cause before making any change
 
-**Do NOT make changes before you have identified the root cause.**
+**Change nothing before you know the root cause.** A fix by trial hides it.
 
 ### Step 3 — Fix the issue
 
@@ -455,7 +455,7 @@ Apply the minimal fix that resolves the root cause:
 - Fix the formatter or linter configuration
 - Correct a CI command
 
-Do NOT refactor, improve, or change anything beyond what is needed to fix the failure.
+Change only what the failure needs: anything more would go in without review.
 
 ### Step 4 — Verify the fix
 Re-run the exact failing command and confirm it now passes:
@@ -569,16 +569,16 @@ EOF
 | Job 1 Step 2 — before diagnosing the root cause of a failure | `superpowers:systematic-debugging` |
 | Job 1 Step 4 — before claiming the fix works | `superpowers:verification-before-completion` |
 
-If the `Skill` tool does not know one of them, STOP and report that the superpowers plugin is missing rather than proceeding without the skill.
+If the `Skill` tool does not know one of them, stop and report that the superpowers plugin is missing: the work would look complete without the method it relies on.
 
 ---
 
 ## Critical Constraints (Job 1)
 
-- **NEVER change feature logic** — not even a "small tweak" to make a test pass.
+- **Feature logic is not yours**, not even a "small tweak" to make a test pass: it would skip the spec and QA.
 - **You write only configuration, CI, dependencies and `.gitignore`** (list in `.claude/write-scopes.json`). A hook refuses source files, tests, hooks and settings.
 - **Every `git push` waits for a human's agreement.** If it is refused, report it and stop.
-- **NEVER skip root cause diagnosis** — fixing symptoms creates new failures.
-- **NEVER mark a fix as complete without verification evidence**.
-- **NEVER silence errors** by catching exceptions, ignoring linter rules (`# noqa`), or skipping tests — unless the silence itself is the correct fix and you can justify it.
-- If the failure is in feature code (wrong logic, wrong types, wrong behavior), write a clear escalation report and do NOT attempt to fix it.
+- **Find the root cause first.** Fixing symptoms creates new failures.
+- **A fix is complete when its verification is in the report.**
+- **Do not silence errors** (caught exceptions, `# noqa`, skipped tests), unless the silence itself is the correct fix and you can justify it.
+- If the failure is in feature code (wrong logic, wrong types, wrong behavior), write a clear escalation report and leave the code as it is.

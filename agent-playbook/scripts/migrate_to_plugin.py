@@ -15,7 +15,11 @@ lib, env.sh) are then
 Files the team never shipped (your own agents, skills, hooks) are left alone.
 ``.claude/settings.json`` keeps its rules: only the team's hooks leave, and the
 plugin and `dev_team` are added. CLAUDE.md, project.env, write-scopes.json,
-oracles.txt, rules/, _docs/ and tracker/ do not change.
+oracles.txt, _docs/ and tracker/ do not change, except the retired ``agent_variant:``
+line, which leaves CLAUDE.md. In ``.claude/rules/``, a rule still identical to a version
+of the playbook is replaced by the current one; a customised rule is left alone.
+
+Run it again after a plugin update: a plugin cannot refresh the rules of a project.
 
 ``--apply`` requires a clean git tree and never commits.
 ``--render-settings`` prints the settings of a new plugin project (used by init-project.sh).
@@ -36,7 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from playbook_init import PLAYBOOK
-from upgrade_project import blob_id, content, is_clean, known_blobs
+from upgrade_project import blob_id, content, is_clean, known_blobs, without_agent_variant
 
 LOG = logging.getLogger("migrate_to_plugin")
 SETTINGS = Path(".claude") / "settings.json"
@@ -75,6 +79,17 @@ def make_plan(project: Path, blobs: frozenset[str]) -> Plan:
     found = [n for n in sorted(shipped()) if (project / n).is_file()]
     move = tuple(n for n in found if blob_id(content(project / n)) in blobs)
     return Plan(move, tuple(n for n in found if n not in move))
+
+
+def stale_rules(project: Path, blobs: frozenset[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Rules of the playbook that differ in the project: (never customised, customised)."""
+    old, custom = [], []
+    for source in sorted((PLAYBOOK / "rules").glob("*.md")):
+        target = project / ".claude" / "rules" / source.name
+        if not target.is_file() or content(target) != content(source):
+            safe = not target.is_file() or blob_id(content(target)) in blobs
+            (old if safe else custom).append(f".claude/rules/{source.name}")
+    return tuple(old), tuple(custom)
 
 
 def plugin_settings(settings: dict) -> dict:
@@ -123,10 +138,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         old = json.loads((project / SETTINGS).read_text(encoding="utf-8"))
     except ValueError as exc:
         parser.error(f"{SETTINGS.as_posix()} is not valid JSON: {exc}")
-    new, plan = plugin_settings(old), make_plan(project, known_blobs())
-    for title, names in (("replaced by the plugin", plan.move), ("customised", plan.customised)):
+    blobs = known_blobs()
+    new, plan = plugin_settings(old), make_plan(project, blobs)
+    rules, custom_rules = stale_rules(project, blobs)
+    for title, names in (("replaced by the plugin", plan.move), ("customised", plan.customised),
+                         ("rules brought up to date", rules),
+                         ("customised rules, compare them with rules/ by hand", custom_rules)):
         LOG.info("%s (%d)%s", title, len(names), "".join(f"\n    {n}" for n in names))
     LOG.info("%s: %s", SETTINGS.as_posix(), "unchanged" if new == old else "hooks out, plugin and dev_team in")
+    claude_md = without_agent_variant(project)
     if not args.apply:
         LOG.info("\nNothing written. Add --apply to migrate.")
         return 0
@@ -138,10 +158,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     backup = (args.backup or Path(tempfile.mkdtemp(prefix="dev-team-copies-"))).resolve()
     if backup.is_relative_to(project) or (backup.exists() and any(backup.iterdir())):
         parser.error(f"{backup} must be empty and outside the project")
-    for name in (SETTINGS.as_posix(), *plan.move):
+    changed = (*rules, *(["CLAUDE.md"] if claude_md is not None else []))
+    for name in (SETTINGS.as_posix(), *plan.move, *(n for n in changed if (project / n).is_file())):
         (backup / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(project / name, backup / name)
     (project / SETTINGS).write_text(dump(new), encoding="utf-8", newline="\n")
+    for name in rules:
+        (project / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(PLAYBOOK / "rules" / Path(name).name, project / name)
+    if claude_md is not None:
+        (project / "CLAUDE.md").write_bytes(claude_md.encode("utf-8"))
     for name in plan.move:
         (project / name).unlink()  # the copy above exists
     LOG.info("\nDone, not committed. Old files: %s\nNext: open `claude` in the project, accept the plugin, run /reload-plugins.",

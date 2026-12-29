@@ -49,7 +49,15 @@
     - Corrigé aussi : liste coupée à 30 tickets (GitHub), ticket bloqué encore dans sa file (fichiers et GitHub), priorité toujours « medium » (fichiers), colonne du tableau vide à la création (GitHub).
     - `scripts/tracker-trial.sh` fait passer un ticket de test par tous les états, sur le tracker configuré, et relit chaque étape.
     - `make coverage-tracker` mesure les lignes exécutées par les tests, minimum 80 %.
-15. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
+15. **Consignes nettoyées** : 2026-12-28, issue nº 17.
+    - `agent_variant` retiré : rien ne le lisait et il pouvait contredire `tracker:`. `upgrade_project.py` et `migrate_to_plugin.py` l'enlèvent des anciens projets.
+    - Le bloc sur les commandes `tracker_*`, répété dans quatre agents, est dans `rules/general.md`. Un plugin ne peut pas mettre à jour les règles d'un projet : relancer `migrate_to_plugin.py --apply` après une mise à jour.
+    - Les agents ne relisent plus `CLAUDE.md` : Claude Code le charge déjà pour eux (doc officielle des subagents).
+      Vérifié avec deux vrais agents lancés avec `-p --agent`. Les règles limitées à certains fichiers (`python.md`, `tests.md`) ne sont pas chargées au départ : la consigne de les lire reste.
+      Piège : Claude Code ignore `CLAUDE.md` et `.claude/rules/` dans le dossier temporaire (scratchpad) d'une session. Faire les essais ailleurs.
+    - « NEVER », « STOP » et « MUST » remplacés par des phrases normales, avec leur raison.
+    - `PROCESS.md` décrit les trois modes de suivi, et le technical-writer dans tous les modes.
+16. **GitHub** : épingler les actions par SHA (`python agent-playbook/scripts/pin_actions.py`) et exiger la relecture des Code Owners sur `main`.
 
 ## Pas vérifié
 - Le plugin installé depuis GitHub (`/plugin install`) et sa mise à jour : seul `--plugin-dir` a été essayé.

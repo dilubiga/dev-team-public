@@ -298,24 +298,29 @@ def test_close_issue_calls_gh_close_and_sets_pipeline_done(gh_sandbox):
     assert len(pipe) == 1
 
 
-def test_list_issues_state_filter_invokes_gh_with_label(gh_sandbox):
+def test_list_issues_filters_here_and_not_through_the_search_index(gh_sandbox):
     env, log, responses, _ = gh_sandbox
     write_responses(responses, {
         "issue list": json.dumps([
             {"number": 9, "title": "Lorem", "state": "OPEN",
              "labels": [{"name": "needs-grooming"}, {"name": "role-pm"},
                         {"name": "priority-high"}]},
+            {"number": 10, "title": "Other state", "state": "OPEN",
+             "labels": [{"name": "in-progress"}, {"name": "role-pm"}, {"name": "priority-high"}]},
+            {"number": 11, "title": "Other role", "state": "OPEN",
+             "labels": [{"name": "needs-grooming"}, {"name": "role-human"}, {"name": "priority-high"}]},
+            {"number": 12, "title": "Other priority", "state": "OPEN",
+             "labels": [{"name": "needs-grooming"}, {"name": "role-pm"}, {"name": "priority-low"}]},
         ]),
     })
-    cp = run_tracker(env, "tracker_list_issues", "--state", "needs-grooming")
+    cp = run_tracker(env, "tracker_list_issues", "--state", "needs-grooming", "--role", "pm", "--priority", "high")
     assert cp.returncode == 0, cp.stderr
     assert "Lorem" in cp.stdout
-    assert "#9" in cp.stdout
+    assert "#9" in cp.stdout and "Other" not in cp.stdout
 
     calls = [c for c in gh_calls(log) if c[:2] == ["issue", "list"]]
     assert len(calls) == 1
-    assert "--label" in calls[0]
-    assert calls[0][calls[0].index("--label") + 1] == "needs-grooming"
+    assert "--label" not in calls[0]  # gh would use the search index, which is seconds late
 
 
 def test_unknown_to_state_returns_exit_1(gh_sandbox):

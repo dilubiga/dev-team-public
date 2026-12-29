@@ -49,6 +49,8 @@
     - Corrigé aussi : liste coupée à 30 tickets (GitHub), ticket bloqué encore dans sa file (fichiers et GitHub), priorité toujours « medium » (fichiers), colonne du tableau vide à la création (GitHub).
     - `scripts/tracker-trial.sh` fait passer un ticket de test par tous les états, sur le tracker configuré, et relit chaque étape.
     - `make coverage-tracker` mesure les lignes exécutées par les tests, minimum 80 %.
+    - Essai réel sur un dépôt et un tableau GitHub privés, 2026-12-28 : tous les états relus, colonnes justes. Défaut trouvé : `gh issue list --label` passe par l'index de recherche, en retard de 1 à 6 s; un ticket manquait dans sa file juste après avoir avancé. On lit maintenant la liste complète et on filtre nous-mêmes.
+    - Reste : un ticket complet avec `/execute` et de vrais agents, et tout l'essai Azure. Le champ `Status` du tableau n'est pas écrit par le tracker, malgré ce que dit le guide.
 15. **Consignes nettoyées** : 2026-12-28, issue nº 17.
     - `agent_variant` retiré : rien ne le lisait et il pouvait contredire `tracker:`. `upgrade_project.py` et `migrate_to_plugin.py` l'enlèvent des anciens projets.
     - Le bloc sur les commandes `tracker_*`, répété dans quatre agents, est dans `rules/general.md`. Un plugin ne peut pas mettre à jour les règles d'un projet : relancer `migrate_to_plugin.py --apply` après une mise à jour.

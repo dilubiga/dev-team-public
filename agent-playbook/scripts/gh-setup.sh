@@ -176,10 +176,7 @@ if [[ "${CREATE_REPO}" == true ]]; then
     if [[ -n "${REPO_ID}" ]]; then
         skip "Repo '${REPO_FULL}' already exists"
     else
-        DESC_FLAG=""
-        [[ -n "${REPO_DESC}" ]] && DESC_FLAG="--description ${REPO_DESC}"
-
-        gh repo create "${REPO_FULL}" ${REPO_VISIBILITY} ${DESC_FLAG} >/dev/null
+        gh repo create "${REPO_FULL}" "${REPO_VISIBILITY}" --description "${REPO_DESC}" >/dev/null
         REPO_ID=$(gh repo view "${REPO_FULL}" --json id -q '.id')
         ok "Created repo '${REPO_FULL}'"
     fi

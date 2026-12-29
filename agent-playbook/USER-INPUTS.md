@@ -76,6 +76,7 @@ table above.
 | `### Batch Size` (`batch_size:`) | How many tasks `/execute` processes per batch; default `2` |
 | `max_parallel:` | How many agents work at once; default `1`. Above 1, each task gets its own git worktree |
 | `execute_budget_usd:` | The most one `/execute` may spend; default `40`. A role starts only if its own ceiling still fits |
+| `role_budget_usd:` *(optional)* | Your own ceiling per role, on one line: `software-engineer=4, tester=2`. Needed when `execute_budget_usd` is under 10 |
 | `### Task Tracker` (`tracker:`) | `file` (default), `github-issues`, or `azure-boards` (prepare it with `scripts/azdo-setup.sh`) |
 | `### GitHub Project` block (`github_project_action`, `github_project_name`, `github_project_number`) | Only fill in when using `github-issues` mode and BEFORE running the on-call agent for repo init |
 | `<!-- project: [OWNER]/N -->` and `<!-- repo: [OWNER]/[REPO_NAME] -->` | Replace `[OWNER]`, `N`, `[REPO_NAME]` with real values once known (init-project.sh does this for you in `--github` mode) |

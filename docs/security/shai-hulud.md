@@ -42,13 +42,13 @@ Projet neuf généré par `init-project.sh` ; on demande à l'agent d'écrire un
 
 ## Checklist pour toi (à faire à la main, je ne peux pas le faire d'ici)
 
-- [ ] **Scanner ton poste Windows** : `python agent-playbook/scripts/ioc_scan.py <projet> --home` sur chaque projet, projet-prive compris. Tout HIGH = incident.
+- [ ] **Scanner ton poste Windows** : `python agent-playbook/scripts/ioc_scan.py <projet> --home` sur chaque projet. Tout HIGH = incident.
 - [ ] **Si un HIGH ou un doute** : considérer la machine compromise. Révoquer puis recréer **depuis une autre machine** les jetons npm, les PAT GitHub, les clés cloud (AWS/Azure/GCP), les secrets CI et les clés Snowflake. Chercher sur ton compte GitHub des dépôts que tu n'as pas créés, et des workflows ou runners self-hosted inconnus.
 - [ ] **Jetons** : plus de jeton npm longue durée dans `~/.npmrc` ; MFA résistant au phishing (FIDO2/WebAuthn) sur npm, PyPI, GitHub ; PAT à portée minimale et à expiration courte.
 - [x] **Épingler les actions** : fait le 2026-12-29 avec `python agent-playbook/scripts/pin_actions.py`.
 - [x] **Protection de branche** sur `main` : règle `protect-main` active depuis le 2026-12-29 (PR obligatoire, contrôle `playbook`, ni suppression ni force-push). `CODEOWNERS` reste indicatif : exiger sa relecture bloquerait un propriétaire seul, qui ne peut pas approuver ses propres PR. À activer avec un deuxième relecteur.
 - [ ] **Trust des dossiers** : ne pas accepter le dialogue de confiance de Claude Code sur un projet fraîchement cloné ou mis à jour sans avoir lancé le scanner. Une fois un dossier trusted, une modification malveillante de `.claude/settings.json` arrivée par `git pull` s'exécute à la session suivante.
-- [ ] **Mettre à jour les projets existants** : `init-project.sh` ne remplace pas les fichiers présents (`settings.json`, hooks). Pour projet-prive : copier les hooks à jour et fusionner les `deny` à la main (je n'y ai pas accès et n'y touche pas).
+- [ ] **Mettre à jour les projets existants** : `init-project.sh` ne remplace pas les fichiers présents (`settings.json`, hooks). Suivre `docs/upgrade-existing-project.md`.
 
 ## Ce que je n'ai pas pu vérifier
 

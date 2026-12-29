@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets and personal settings: never in git
+.env
+.env.*
+!.env.example
+CLAUDE.local.md
+
+# Written by the team while it works
+logs/

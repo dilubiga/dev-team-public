@@ -48,7 +48,7 @@ Règle : une phase = un commit ; on ne coche un critère que s'il est appuyé pa
 | refactoring-reviewer | Read, Write, Bash, Glob, Grep | opus |
 
 ### 5. Oracles (golden sets, références de prix ou Greeks, fixtures)
-Seulement `agent-playbook/scripts/tests/fixtures/` (entrées du test de build). **Aucun golden numérique.** Ceux de projet-prive ne sont pas accessibles depuis cette session.
+Seulement `agent-playbook/scripts/tests/fixtures/` (entrées du test de build). **Aucun golden numérique.** Ceux du projet privé visé par la mission ne sont pas accessibles depuis cette session.
 
 ### 6. `/context` (lancé en headless dans la session cloud)
 22,8k tokens au démarrage : prompt système 1,9k, outils 13,1k, outils différés 14,9k, skills 6,3k (aucune ne vient du dépôt). MCP apportés par le dépôt : 0. Les outils différés viennent des connecteurs de la session cloud. **Non représentatif du poste Windows.**
@@ -241,7 +241,7 @@ Preuve : `docs/model-swap-bench.md` (27 runs, 2,70 $).
 ### Phase 9 — Propagation
 - [x] Un projet généré à neuf passe `/verify` : `docs/demos/phase6.md` (bs-demo + `init-project.sh`) et, sur un dossier vide, `test_empty_project_passes_verify_and_can_stop`
 - [x] Il passe les démos des phases 2 et 7 : `docs/demos/phase2.md` (10/10, 0,0187 $) et `docs/demos/phase7.md` (6/6)
-- [x] Guide projet-prive prêt, sans y toucher : `docs/projet-prive-migration.md`
+- [x] Guide de mise à niveau prêt, sans toucher au projet privé : `docs/upgrade-existing-project.md`
 
 | Élément | Détail |
 |---|---|
@@ -265,7 +265,7 @@ Preuve : `docs/model-swap-bench.md` (27 runs, 2,70 $).
 - **`/execute` de bout en bout sous sandbox** (phases 4 et 6) : `review` et `git commit` y sont vérifiés en direct, mais pas `worktree_handoff.py collect` (qui supprime un worktree) ni un ticket complet.
 - **Limite du manifeste** (phase 6) : un humain ou un script hors session peut refaire le manifeste et committer. `/verify` ne le verra pas ; la revue du diff `tests/golden/` reste nécessaire.
 - **SWE réel en worktree** : démontré avec un sous-agent haiku de démo, pas avec le vrai `software-engineer` (opus) sur un ticket complet, pour ne pas dépenser hors budget.
-- **Bugs du tracker trouvés grâce au rapport de projet-prive** (2026-12-24), présents depuis la première version publique et corrigés avec tests : `tracker_list_issues` affichait l'état `true` au lieu du nom (GitHub et Azure) ; `tracker_view_issue` échouait sur une erreur de syntaxe jq ; `tracker_create_issue` et `tracker_capture_backlog_item` passaient `propriétaire/numéro` à `gh issue create --project`, qui attend un titre ; le `technical-writer` repassait l'issue en `in-progress`, donc dans la colonne Development. Les anciens tests ne vérifiaient pas le texte affiché. Vérifié avec de faux `gh` et `az`, pas contre un vrai tableau.
-- **projet-prive** (phase 9) : pas d'accès au dépôt. Le guide a été répété sur un projet simulé, pas sur le vrai.
+- **Bugs du tracker trouvés grâce au rapport d'un projet privé** (2026-12-24), présents depuis la première version publique et corrigés avec tests : `tracker_list_issues` affichait l'état `true` au lieu du nom (GitHub et Azure) ; `tracker_view_issue` échouait sur une erreur de syntaxe jq ; `tracker_create_issue` et `tracker_capture_backlog_item` passaient `propriétaire/numéro` à `gh issue create --project`, qui attend un titre ; le `technical-writer` repassait l'issue en `in-progress`, donc dans la colonne Development. Les anciens tests ne vérifiaient pas le texte affiché. Vérifié avec de faux `gh` et `az`, pas contre un vrai tableau.
+- **Projet privé** (phase 9) : pas d'accès au dépôt. Le guide a été répété sur un projet simulé, pas sur le vrai.
 - **Vraie bascule de modèle** (phase 7) : la sentinelle a été testée en lançant haiku quand opus était attendu, pas sur une bascule automatique de Claude Code, que je ne sais pas provoquer.
 - **Dépenses hors budget des phases 7–8** : runs de dump (phase 0), deux `/doctor prompt-audit` (≈ 0,85 $ + ≤ 1,50 $, phase 1), démo phase 2 (0,0146 $), démo phase 3 (0,118 $ : 0,0017 + 0,0534 + 0,0059 de mise au point, puis 0,0567 pour le log). Phases 4–5 : démos 0,0237 $ + 0,0266 $, plus la mise au point (≈ 0,15 $). Phase 6 : ≈ 0,08 $, mise au point comprise. Budget des phases 7–8 : voir la phase 8.

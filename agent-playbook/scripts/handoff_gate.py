@@ -5,7 +5,8 @@ agent back to work). Before the run it notes the state of the files; after it,
 it checks:
 
     SWE COMPLETE, QA PASS   the last test run is green, the code has not changed
-                            since, and the count given is the real one
+                            since, and the count given is the real one: the last
+                            run's, or the whole suite's if it is green on that code
     QA PASS                 the whole suite ran, not only a part of it
                             as well as the task's acceptance tests, if it has some
     QA FAIL                 tests really ran
@@ -175,34 +176,41 @@ class Gate:
         if not last["seen"]:
             reasons.append(f"the result of the last test run is unknown (summary hidden or run in the background): "
                            f"{last['command']}")
-        elif not last["exit_ok"] or last["failed"] or last["errors"] or not last["passed"]:
+        elif not self.green(last):
             reasons.append(f"the last test run is not green ({last['passed']} passed, {last['failed']} failed, "
                            f"{last['errors']} errors): {last['command']}")
         if reasons:
             return reasons
-        proof = last
+        final = [r for r in records if r["code"] == last["code"] and r["root"] == last["root"]]
+        suite = next((r for r in reversed(final) if r["full"]), None)
         if said == ["pass"]:
-            full = [r for r in records if r["full"] and r["code"] == last["code"] and r["root"] == last["root"]]
-            if not full:
+            if not suite:
                 return ["the whole suite did not run on the final code, only a part of it"]
-            proof = full[-1]
-            if not proof["exit_ok"] or proof["failed"] or proof["errors"] or not proof["passed"]:
-                return [f"the last run of the whole suite is not green: {proof['command']}"]
+            if not self.green(suite):
+                return [f"the last run of the whole suite is not green: {suite['command']}"]
             own = f"{ACCEPTANCE}issue_{self.issue}.py"
             if self.issue and (self.root / own).is_file():
-                ran = [r for r in records if own in r["acceptance"] and r["code"] == last["code"] and r["root"] == last["root"]]
-                if not ran or not ran[-1]["exit_ok"] or ran[-1]["failed"] or ran[-1]["errors"] or not ran[-1]["passed"]:
+                ran = [r for r in final if own in r["acceptance"]]
+                if not ran or not self.green(ran[-1]):
                     return [f"the acceptance tests are not green on the final code: run_pytest {own}"]
         if not Path(last["root"]).is_dir():
             return [f"{last['root']}, where the tests ran, no longer exists: the code cannot be checked"]
         if fingerprint(Path(last["root"])) != last["code"]:
             reasons.append("the code changed after the last test run")
+        # The acceptance tests may run after the whole suite: both counts are real.
+        real = [] if said == ["pass"] else list(last["each"])
+        real += suite["each"] if suite and self.green(suite) else []
         claim = CLAIM.findall(answer)
         if not claim:
             reasons.append("the answer does not give the count (`Tests: N passed`)")
-        elif int(claim[-1]) != proof["passed"]:
-            reasons.append(f"the answer says {claim[-1]} passed, the test run says {proof['passed']}")
+        elif int(claim[-1]) not in real:
+            also = f", the whole suite {suite['passed']}" if suite and suite is not last and self.green(suite) else ""
+            reasons.append(f"the answer says {claim[-1]} passed, the last test run says {last['passed']}{also}")
         return reasons
+
+    @staticmethod
+    def green(run: dict[str, Any]) -> bool:
+        return bool(run["exit_ok"] and run["passed"] and not run["failed"] and not run["errors"])
 
     def check_files(self, verdict: Verdict, root: Path, before: dict[str, str], ready: bool) -> None:
         """Scope, commits and suppressions for the files changed under `root` during the run."""

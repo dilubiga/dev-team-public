@@ -81,6 +81,12 @@
     - nº 14 : mettre à jour un plugin déjà installé, puis lancer un vrai agent avec cette copie.
     - nº 15 : un lot de plusieurs tâches avec de vrais agents.
     - nº 16 : l'essai Azure, et un ticket `/execute` complet en suivi GitHub.
+21. **Décompte des tests au relais** : 2026-12-30. Deux refus à tort (code 5) vus avec de vrais agents, tests tous verts.
+    - Au-delà de 30 000 caractères, le hook ne reçoit que le début de la sortie, sans le résumé de pytest. `evidence_log.py` et `trim_output.py` lisent maintenant le fichier complet (`persistedOutputPath`). S'il est illisible, le relais reste refusé.
+    - L'agent annonçait le total de la suite, puis relançait les tests d'acceptation. Les deux totaux sont acceptés, si la suite est verte sur le code final.
+    - Trouvé en route : `pytest tests tests/acceptance/issue_N.py` ne lance pas le deuxième (pytest 9 le croit déjà couvert). Ce run compte comme suite complète, plus comme test d'acceptation.
+    - Reste : un run rouge très long arrive coupé, sans fichier. Un `QA FAIL` dont c'est le seul run est encore refusé.
+    - Un projet en mode copie doit reprendre les hooks et `handoff_gate.py` : `upgrade_project.py`.
 
 ## Pas vérifié
 

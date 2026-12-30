@@ -111,6 +111,39 @@ def test_qa_verdicts(agent: Agent) -> None:
     assert agent.play(QA, PASS, agent.tests, lambda: agent.tests(GREEN, "pytest tests/test_a.py")).status == "ok"
 
 
+def test_the_acceptance_tests_may_run_after_the_whole_suite(agent: Agent) -> None:
+    """Seen with a real agent: 450 passed, then only the acceptance tests, 62 passed. It gave the count of the suite."""
+    suite = lambda: agent.tests("450 passed in 9.10s", "run_pytest --tb=short -q tests tests/acceptance/issue_21.py")
+    own = lambda: agent.tests("62 passed in 1.10s", "run_pytest tests/acceptance/issue_21.py --tb=short -q")
+    answer = "SWE COMPLETE: Issue #21. Tests: {} passed in the full suite, plus 62 passed in the acceptance file."
+    assert agent.play(SWE, answer.format(450), suite, own).status == "ok"
+    assert agent.play(SWE, "SWE COMPLETE: #21. Tests: 62 passed.", suite, own).status == "ok"
+    assert refused(agent.play(SWE, answer.format(451), suite, own), "says 451 passed", "says 62", "whole suite 450")
+
+
+def test_two_test_runs_in_one_command(agent: Agent) -> None:
+    both = lambda: agent.tests("450 passed in 9.10s\n62 passed in 1.10s", "run_pytest -q; run_pytest -q tests/acceptance/issue_21.py")
+    assert agent.play(QA, "QA PASS: #21. Tests: 450 passed.", both).status == "ok"
+    assert refused(agent.play(QA, "QA PASS: #21. Tests: 512 passed.", both), "says 512 passed")
+    half = lambda: agent.tests("1 failed, 449 passed in 9.10s\n62 passed in 1.10s", "run_pytest -q; run_pytest -q tests/a.py")
+    assert refused(agent.play(QA, "QA PASS: #21. Tests: 62 passed.", half), "not green")
+
+
+def test_a_long_output_is_read_from_its_file(agent: Agent, tmp_path: Path) -> None:
+    """Above 30,000 characters the hook gets the beginning of the output, and the path of a file with all of it."""
+    file = tmp_path / "output.txt"
+    cut = {"tool_response": {"stdout": "tests/test_a.py::test_a PASSED\n1 passed in 0.01s\ntests/te", "stderr": "",
+                             "interrupted": False, "persistedOutputPath": str(file), "persistedOutputSize": 50436}}
+    long = lambda: agent.tests("", "run_pytest --tb=long -v 2>&1", **cut)
+    answer = "QA PASS: Issue #21. Tests: 454 passed."
+    file.write_text("tests/test_a.py::test_a PASSED\n" * 2000 + "==== 454 passed in 36.74s ====\n", encoding="utf-8")
+    assert agent.play(QA, answer, long).status == "ok"
+    file.write_text("==== 1 failed, 453 passed in 36.74s ====\n", encoding="utf-8")
+    assert refused(agent.play(QA, answer, long), "not green")
+    file.unlink()  # what is left of the output has a summary, but maybe not the last one
+    assert refused(agent.play(QA, answer, long), "unknown")
+
+
 # ── What is refused ──────────────────────────────────────────────────────────
 def test_no_run_or_a_red_one(agent: Agent) -> None:
     assert refused(agent.play(SWE, DONE), "no test run was recorded")
@@ -144,6 +177,15 @@ def test_qa_pass_needs_the_whole_suite_on_the_final_code(agent: Agent) -> None:
     late = lambda: agent.write("tests/test_c.py", "def test_c(): pass\n")
     assert refused(agent.play(QA, PASS, agent.tests, late, partial), "whole suite")
     assert refused(agent.play(QA, PASS, lambda: agent.tests(RED), partial), "whole suite is not green")
+
+
+def test_the_count_of_the_suite_must_be_green_and_on_the_final_code(agent: Agent) -> None:
+    partial = lambda: agent.tests("1 passed in 0.01s", "run_pytest tests/test_a.py")
+    late = lambda: agent.write("src/a.py", "A = 4\n")
+    assert refused(agent.play(SWE, DONE, agent.tests, late, partial), "says 3 passed", "says 1")
+    red = lambda: agent.tests("1 failed, 3 passed in 0.10s")
+    assert refused(agent.play(SWE, DONE, red, partial), "says 3 passed", "says 1")
+    assert refused(agent.play(SWE, DONE, agent.tests, red, partial), "says 3 passed", "says 1")
 
 
 @pytest.mark.parametrize("answer", ["All good!", "The QA PASS is near", "QA PASS: #7\nQA FAIL: #7"])
@@ -230,6 +272,7 @@ def test_counts(text: str, want: tuple[int, int, int] | None) -> None:
 
 @pytest.mark.parametrize(("args", "want"), [
     ("", True), ("-q --tb=long -v", True), ("tests/ -x", True), ("-n 4 --tb short", True), ("-p no:cacheprovider", True),
+    ("tests tests/acceptance/issue_7.py", True), ("tests/acceptance/issue_7.py", False), ("tests -k foo", False),
     ("tests/test_a.py", False), ("-k foo", False), ("-m unit", False), ("--lf", False), ("--ignore=tests/slow", False)])
 def test_whole_suite(args: str, want: bool) -> None:
     assert covers_everything(args.split()) is want
@@ -287,7 +330,8 @@ def test_qa_pass_needs_the_acceptance_tests_green(approved: Agent) -> None:
 
 
 @pytest.mark.parametrize(("output", "command"), [(RED, f"run_pytest {OWN}"), ("1 passed in 1s", f"run_pytest {OWN} -k x"),
-                                                 ("1 passed in 1s", "run_pytest tests/acceptance/issue_8.py")])
+                                                 ("1 passed in 1s", "run_pytest tests/acceptance/issue_8.py"),
+                                                 ("3 passed in 1s", f"run_pytest tests {OWN}")])  # pytest 9 skips it
 def test_what_does_not_count_as_running_them(approved: Agent, output: str, command: str) -> None:
     record = play7(approved, QA, PASS, lambda: approved.tests(output, command), approved.tests)
     assert refused(record, "acceptance tests are not green")

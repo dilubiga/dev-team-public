@@ -184,6 +184,19 @@ def test_trim_keeps_last_100_lines_of_huge_pytest_output(tmp_path: Path) -> None
     assert set(out["updatedToolOutput"]) >= {"stdout", "stderr", "interrupted", "isImage"}
 
 
+def test_trim_shows_the_real_end_of_an_output_claude_code_cut(tmp_path: Path) -> None:
+    file = tmp_path / "output.txt"
+    file.write_text("".join(f"line {i}\n" for i in range(1, 2001)) + "454 passed in 9s\n", encoding="utf-8")
+    data = post("run_pytest -v", "\n".join(f"line {i}" for i in range(1, 401)))
+    data["tool_response"] |= {"persistedOutputPath": str(file), "persistedOutputSize": file.stat().st_size}
+
+    updated = json.loads(run("trim_output.py", data, tmp_path).stdout)["hookSpecificOutput"]["updatedToolOutput"]
+    assert updated["stdout"].endswith("line 2000\n454 passed in 9s") and str(file) in updated["stdout"]
+    assert "persistedOutputPath" not in updated  # with it, Claude Code shows the first 2 KB only
+    file.unlink()
+    assert run("trim_output.py", data, tmp_path).stdout == ""
+
+
 @pytest.mark.parametrize(
     ("command", "lines"),
     [("python -m pytest -q", 20), ("seq 1 400", 400), ("cat big.log", 1000)],

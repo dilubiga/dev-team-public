@@ -24,7 +24,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from _hooklib import UnparseableCommand, program, project_dir, read_payload, simple_commands, split_redirects
+from _hooklib import (
+    UnparseableCommand,
+    full_stdout,
+    program,
+    project_dir,
+    read_payload,
+    simple_commands,
+    split_redirects,
+)
 from trim_output import runs_pytest
 
 JOURNAL_VAR = "DEV_TEAM_EVIDENCE"
@@ -93,34 +101,51 @@ def pytest_args(command: str) -> list[list[str]]:
     return calls
 
 
-def covers_everything(args: list[str]) -> bool:
-    """True if nothing in the arguments narrows the suite."""
-    skip = False
+def paths(args: list[str]) -> list[str] | None:
+    """The files and folders given to pytest; None if an option leaves tests out."""
+    found, skip = [], False
     for arg in args:
         if skip:
             skip = False
         elif arg.startswith("-"):
             if arg.split("=")[0] in PARTIAL or (arg[:2] in ("-k", "-m") and not arg.startswith("--")):
-                return False
+                return None
             skip = arg in VALUED
-        elif arg not in WHOLE_SUITE:
-            return False
-    return True
+        else:
+            found.append(arg)
+    return found
+
+
+def covers_everything(args: list[str]) -> bool:
+    """True if nothing in the arguments narrows the suite. Acceptance tests may be named next to its folder."""
+    named = paths(args)
+    if named is None:
+        return False
+    rest = [p for p in named if not ACCEPTANCE.match(p)]
+    return all(p in WHOLE_SUITE for p in rest) and (bool(rest) or not named)
 
 
 def acceptance_files(args: list[str]) -> list[str]:
-    """Acceptance tests of tasks in progress (see scripts/acceptance.py) that this pytest call runs whole."""
-    found = [m.group(1) for a in args if (m := ACCEPTANCE.match(a))]
-    return found if covers_everything([a for a in args if not ACCEPTANCE.match(a)]) else []
+    """Acceptance tests of tasks in progress (see scripts/acceptance.py) that this pytest call runs whole.
+
+    None when a folder that holds them is given too: pytest 9 then leaves them out, as their name is not test_*.py.
+    """
+    named = paths(args) or []
+    found = [m.group(1) for p in named if (m := ACCEPTANCE.match(p))]
+    return found if len(found) == len(named) else []
 
 
-def counts(output: str) -> dict[str, int] | None:
-    """Last summary's `passed`; failures and errors of every summary. None = no summary seen."""
+def counts(output: str) -> dict[str, Any] | None:
+    """Last summary's `passed`; failures and errors of every summary. None = no summary seen.
+
+    `each`: `passed` of every summary, for a command that runs pytest several times.
+    """
     found = SUMMARY.findall(ANSI.sub("", output))
     if not found:
         return None
     every = [(int(n), sub, name) for line in found for n, sub, name in COUNT.findall(line)]
-    return {"passed": sum(int(n) for n, sub, name in COUNT.findall(found[-1]) if name == "passed" and not sub),
+    each = [sum(int(n) for n, sub, name in COUNT.findall(line) if name == "passed" and not sub) for line in found]
+    return {"passed": each[-1], "each": each,
             "failed": sum(n for n, _, name in every if name == "failed"),
             "errors": sum(n for n, _, name in every if name == "error")}
 
@@ -145,13 +170,15 @@ def record(payload: dict[str, Any], command: str) -> dict[str, Any] | None:
     if payload.get("hook_event_name") == "PostToolUseFailure":
         output, ok = str(payload.get("error") or ""), False
     elif isinstance(response, dict):
-        output, ok = f"{response.get('stdout') or ''}\n{response.get('stderr') or ''}", not response.get("interrupted")
+        stdout = full_stdout(response)  # None: the last summary may be missing, so none counts
+        output = "" if stdout is None else f"{stdout}\n{response.get('stderr') or ''}"
+        ok = not response.get("interrupted")
     else:
         output, ok = "", False
     result = counts(output)
     root = run_root(payload)
     return {"command": command[:300], "exit_ok": ok, "seen": result is not None,
-            **(result or {"passed": 0, "failed": 0, "errors": 0}),
+            **(result or {"passed": 0, "each": [], "failed": 0, "errors": 0}),
             "full": any(covers_everything(args) for args in calls),
             "acceptance": [f for args in calls for f in acceptance_files(args)], "root": str(root), "code": fingerprint(root)}
 

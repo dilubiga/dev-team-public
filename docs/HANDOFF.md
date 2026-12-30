@@ -87,6 +87,12 @@
     - Trouvé en route : `pytest tests tests/acceptance/issue_N.py` ne lance pas le deuxième (pytest 9 le croit déjà couvert). Ce run compte comme suite complète, plus comme test d'acceptation.
     - Reste : un run rouge très long arrive coupé, sans fichier. Un `QA FAIL` dont c'est le seul run est encore refusé.
     - Un projet en mode copie doit reprendre les hooks et `handoff_gate.py` : `upgrade_project.py`.
+22. **Commandes refusées sans conséquence** : 2026-12-30. Six runs finis avaient été arrêtés, ou l'auraient été, pour une commande refusée.
+    - N'arrêtent plus un rôle qui a fini : une commande qui ne fait que lire, même dans `.claude/` ou avec `gh issue view`, et un rapport refusé puis publié pendant le même run. `evidence_log.py` note chaque rapport publié. Elles restent affichées, en « to check ».
+    - Arrêtent toujours : une écriture, un secret, une commande que l'on ne sait pas lire, un rapport jamais publié.
+    - `QA FAIL` et `REJECTED` comptent maintenant comme un travail fini : le ticket part en rework au lieu de s'arrêter.
+    - Disjoncteur : un travail fini avec une commande refusée n'est plus un échec. Le code 3 reste, et le résultat compte (retour, acceptation).
+    - Vérifié en rejouant les refus de vrais agents, pas encore dans un `/execute` complet.
 
 ## Pas vérifié
 

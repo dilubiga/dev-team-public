@@ -9,8 +9,9 @@ task, before spending a cent, after:
                             call, wrong model, handoff without evidence (but not a
                             folder that nobody trusted: that is not the task's fault)
 
-An agent that stops to ask a question ("... BLOCKED") did not fail. A run that
-never started does not count either.
+An agent that stops to ask a question ("... BLOCKED") did not fail, nor one that
+finished its work although a tool call was refused: a human looks at the call, and
+its result counts. A run that never started does not count either.
 
 Only a human starts a stopped task again, once the cause is known:
 
@@ -97,11 +98,11 @@ class Breaker:
         with self.file.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(line, ensure_ascii=False) + "\n")
 
-    def record_run(self, role: str, status: str, reasons: Sequence[str], answer: str) -> None:
-        """Count a run that took place."""
+    def record_run(self, role: str, status: str, reasons: Sequence[str], answer: str, *, finished: bool = False) -> None:
+        """Count a run that took place. ``finished``: only tool calls were refused, and the role gave its result."""
         if status == "blocked" and all(r.startswith("the answer says") for r in reasons):
             return  # a question for a human
-        if status != "ok":
+        if status != "ok" and not finished:
             self.add(role, "failed", f"{status}: {'; '.join(reasons)}")
         elif RETURNED.search(answer):
             self.add(role, "returned")

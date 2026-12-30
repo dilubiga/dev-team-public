@@ -178,7 +178,7 @@ def segments(tokens: Iterable[str]) -> Iterator[list[str]]:
     """Yield simple commands, split on control operators."""
     current: list[str] = []
     for tok in tokens:
-        if tok in SEPARATORS or set(tok) <= set(";&|()\n"):
+        if tok and (tok in SEPARATORS or set(tok) <= set(";&|()\n")):  # "" is an argument
             if current:
                 yield current
             current = []

@@ -37,7 +37,8 @@ from typing import Any
 HOOKS = Path(__file__).resolve().parents[1] / "hooks"  # same layout in the playbook and in .claude/
 sys.path.insert(0, str(HOOKS))
 
-from evidence_log import JOURNAL_VAR, digest, fingerprint, git, head, snapshot
+from _hooklib import UnparseableCommand, simple_commands, split_redirects
+from evidence_log import JOURNAL_VAR, digest, fingerprint, git, head, report, snapshot
 from guard_bash import GENERATED, PLATFORM_ROLES
 from guard_write_scope import load_scope
 
@@ -59,6 +60,37 @@ TOOLING = ("tracker/", "logs/", ".claude/evidence/", ".claude/breaker/", ".claud
            ".claude/model-log.jsonl")
 SUPPRESSION = re.compile(r"#\s*(?:noqa|type:\s*ignore|pyright:\s*ignore|pragma:\s*no cover)|"
                          r"\b(?:pytest\.(?:mark\.)?|unittest\.)(?:skip|skipif|skipIf|skipUnless|xfail|importorskip)\b")
+
+# Commands that only read, whatever their options, except those of UNSAFE.
+READERS = frozenset({"ls", "cat", "head", "tail", "wc", "cut", "sort", "tr", "grep", "egrep", "fgrep", "stat", "diff", "cmp", "file",
+                     "basename", "dirname", "pwd", "echo", "printf", "true", "type", "jq", "nl", "column", "find"})
+UNSAFE = re.compile(r"-(?:o.*|-output.*|exec.*|ok.*|delete|fprint.*|fls)")
+GIT_READERS = frozenset({"status", "log", "show", "diff", "ls-files", "ls-tree", "grep", "blame", "rev-parse"})
+SECRET = re.compile(r"\bsudo\b|\.env\b|\.ssh|\.aws|\.config/gh|\.netrc|credential|secret|token", re.IGNORECASE)
+
+
+def only_reads(command: str) -> bool:
+    """True if every part of `command` is known to read only, and it names no secret. In doubt, False."""
+    if SECRET.search(command) or "$(" in command or "`" in command or "<(" in command:
+        return False
+    try:
+        calls = list(simple_commands(command))
+    except UnparseableCommand:
+        return False
+    for call in calls:
+        (name, *args), targets = split_redirects(call)
+        if any(t != "/dev/null" for t in targets):
+            return False
+        reads = (name in READERS or name.startswith(("tracker_view", "tracker_list"))
+                 or (name == "git" and args[:1] and args[0] in GIT_READERS)
+                 or (name == "gh" and args[:1] in (["issue"], ["pr"]) and args[1:2] in (["view"], ["list"]))
+                 or (name == "sed" and len(args) > 1 and args[0] == "-n" and re.fullmatch(r"[\d,$]+p", args[1])
+                     and not any(a.startswith("-") for a in args[2:])))
+        if name == "sort" and any(a.startswith("-") and "o" in a for a in args):  # -o, -ro, --output: writes a file
+            return False
+        if not reads or (name not in ("grep", "egrep", "fgrep", "echo", "ls") and any(UNSAFE.fullmatch(a) for a in args)):
+            return False
+    return bool(calls)
 
 
 @dataclass
@@ -154,7 +186,15 @@ class Gate:
     def records(self) -> list[dict[str, Any]]:
         if not self.journal.is_file():
             return []
-        return [json.loads(line) for line in self.journal.read_text(encoding="utf-8").splitlines()]
+        return [r for r in map(json.loads, self.journal.read_text(encoding="utf-8").splitlines()) if "comment" not in r]
+
+    def no_consequence(self, command: str) -> bool:
+        """Whether refusing `command` changed nothing: it only reads, or the same report was posted in this run."""
+        wanted = report(command)
+        if not wanted or not self.journal.is_file():
+            return only_reads(command)
+        lines = map(json.loads, self.journal.read_text(encoding="utf-8").splitlines())
+        return wanted in [(r["comment"], r["title"]) for r in lines if "comment" in r]
 
     def proof(self, answer: str, records: list[dict[str, Any]]) -> list[str]:
         """Reasons why the answer's marker is not backed by the journal."""

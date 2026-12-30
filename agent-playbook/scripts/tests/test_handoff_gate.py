@@ -388,6 +388,62 @@ def test_what_still_stops_it(agent: Agent, extra: dict) -> None:
     assert agent.play(SWE, DONE, agent.tests).exit_code != 0
 
 
+@pytest.mark.parametrize("command", [  # the first four were seen with real agents, after the work was done
+    "ls -la --time-sort=yes .claude/evidence .claude/review 2>/dev/null || ls -la .claude/evidence",
+    'grep -rnE "[0-9]+ (passed|failed)" .claude/evidence logs | cut -c1-400 | tail -30',
+    'grep -n "" .claude/oracles.txt',
+    'tracker_view_issue_comments --id 7 | grep -nE "^## |passed in"; gh issue view 7 --json labels,state',
+    "sed -n '1,40p' .claude/env.sh", "find .claude -name '*.py' | xargs grep -l commit", "git log --oneline -- .claude/scripts"])
+def test_a_refused_read_does_not_stop_proven_work(agent: Agent, command: str) -> None:
+    agent.extra = denied(command)
+    record = agent.play("product-manager", "Review posted.\n\nACCEPTED: Issue #7")
+    assert (record.status, record.exit_code, record.reasons) == ("ok", 0, ())
+    assert record.warnings[0].startswith("refused: Bash")
+
+
+@pytest.mark.parametrize("command", [
+    "cat .claude/project.env", "cat ~/.ssh/id_rsa", "cat ~/.config/gh/hosts.yml", "sudo cat .claude/x", "echo x > .claude/settings.json",
+    "sort -o .claude/a b", "sort -ro .claude/a b", "find .claude/x -delete", "find .claude -name x | xargs rm", "sed -i s/a/b/ .claude/env.sh",
+    "sed -n 'w .claude/x' a", "ls .claude; rm -rf build", 'ls "$(rm .claude/x)"', "grep x .claude/a `rm b`", "gh issue close 7",
+    "gh api repos/x", "git log --output=.claude/x", "git commit -m x", "cat .claude/a | tee b", "grep 'x .claude/a", "env gh pr merge 7"])
+def test_a_refused_write_or_secret_still_stops_it(agent: Agent, command: str) -> None:
+    agent.extra = denied(command)
+    assert agent.play("product-manager", "ACCEPTED: Issue #7").status == "blocked"
+
+
+def comment(heading: str, number: int = 7, end: str = "") -> str:
+    return f"tracker_comment_issue --id {number} --body \"$(cat <<'EOF'\n{heading}\nI did not commit.\nEOF\n)\"{end}"
+
+
+def test_a_refused_report_that_was_posted_afterwards(agent: Agent) -> None:
+    """Seen with real agents on most runs: Claude Code refuses the first heredoc, the same report then goes through."""
+    def play(refusal: str, *commands: str, **extra: object) -> str:
+        agent.extra = denied(refusal)
+        return agent.play(SWE, DONE, agent.tests, *[lambda c=c: agent.tests("", c, **extra) for c in commands]).status
+
+    report = comment("## Implementation Report (part 1 of 2)")
+    assert play(report, comment("## Implementation Report")) == "ok"
+    assert play(report) == "blocked"  # never posted
+    assert play(report, comment("## Backlog Capture")) == play(report, comment("## Implementation Report", 8)) == "blocked"
+    failed = {"hook_event_name": "PostToolUseFailure", "error": "Exit code 1"}
+    assert play(report, comment("## Implementation Report"), **failed) == "blocked"
+    for other in (comment("## Implementation Report", end="; git push"), report.replace("I did", "x\nEOF\n)$(rm y)\nI did")):
+        assert play(other, comment("## Implementation Report")) == "blocked"
+
+
+def test_a_posted_report_is_not_a_test_run(agent: Agent) -> None:
+    posted = lambda: agent.tests("", comment("## Implementation Report"))
+    assert refused(agent.play(SWE, DONE, posted), "no test run was recorded")
+    assert agent.play(SWE, DONE, agent.tests, posted).status == "ok"
+
+
+@pytest.mark.parametrize(("role", "answer"), [(QA, "QA FAIL: Issue #7"), (QA, "QA CYCLE 3 FAIL: Issue #7"),
+                                              ("product-manager", "REJECTED: Issue #7")])
+def test_a_negative_verdict_is_finished_work_too(agent: Agent, role: str, answer: str) -> None:
+    agent.extra = denied("ls .claude/review")
+    assert agent.play(role, answer, agent.tests).status == "ok"
+
+
 def test_unfinished_work_is_still_stopped_and_the_model_still_checked(agent: Agent) -> None:
     agent.extra = denied("ls | wc")
     assert agent.play("technical-writer", "I could not finish.").status == "blocked"

@@ -11,6 +11,9 @@ PostToolUseFailure only, so a red run would otherwise leave no trace.
 One JSON line per pytest command: counts, exit status, whether it covered the
 whole suite, where it ran, and a fingerprint of the code as it was then. If the
 hook cannot tell, it says so in ``problem`` and the handoff is refused.
+
+A report posted on the issue gets a line too (``comment``, ``title``): an agent whose first
+attempt was refused has done its work if the same report went through afterwards.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from _hooklib import (
     read_payload,
     simple_commands,
     split_redirects,
+    strip_heredocs,
 )
 from trim_output import runs_pytest
 
@@ -49,6 +53,24 @@ WHOLE_SUITE = frozenset({".", "./", "tests", "tests/", "./tests", "./tests/"})
 ACCEPTANCE = re.compile(r"^(?:\./)?(tests/acceptance/issue_\d+\.py)$")
 # Not code: changing these after the tests does not make the result stale.
 NOT_CODE = ("_docs/", "tracker/", "logs/", ".claude/")
+
+
+TITLE = re.compile(r"^#+ .*$", re.MULTILINE)
+QUOTED_HEREDOC = re.compile(r"\$\(cat <<-?\s*'\w+'")
+
+
+def report(command: str) -> tuple[str, str] | None:
+    """(issue number, title) of a command that posts one report on an issue and does nothing else, or None."""
+    rest = QUOTED_HEREDOC.sub("", strip_heredocs(command))  # its body is plain text
+    try:
+        calls = list(simple_commands(command))
+    except UnparseableCommand:
+        return None
+    if "$(" in rest or "`" in rest or len(calls) != 1 or calls[0][0] != "tracker_comment_issue" or "--id" not in calls[0][:-1]:
+        return None
+    title = TITLE.search(command)
+    return (calls[0][calls[0].index("--id") + 1].lstrip("#"),
+            re.sub(r"\(.*?\)", "", title.group(0)).strip() if title else "")  # "(part 1 of 2)" may change
 
 
 def git(root: Path, *args: str) -> str:
@@ -187,10 +209,15 @@ def main() -> int:
     payload = read_payload()
     journal = os.environ.get(JOURNAL_VAR)
     command = (payload.get("tool_input") or {}).get("command") or ""
-    if not journal or payload.get("tool_name") != "Bash" or not runs_pytest(command):
+    if not journal or payload.get("tool_name") != "Bash":
         return 0
     try:
-        line = record(payload, command)
+        if runs_pytest(command):
+            line = record(payload, command)
+        elif payload.get("hook_event_name") == "PostToolUse" and (posted := report(command)):
+            line = {"comment": posted[0], "title": posted[1]}
+        else:
+            return 0
     except Exception as exc:  # noqa: BLE001 - a missing line could hide a red run: record the failure instead
         line = {"command": command[:300], "problem": f"{type(exc).__name__}: {exc}"[:300]}
     if line is not None:

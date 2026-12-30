@@ -94,6 +94,17 @@ def test_what_counts_as_a_failure(task: Task, data: dict) -> None:
     assert stopped(task)
 
 
+def test_finished_work_with_a_refused_command_is_not_a_failure(task: Task) -> None:
+    """Seen with a real agent: groomed, then accepted hours later, each time with a refused command. The task was stopped."""
+    denied = {"permission_denials": [{"tool_name": "Bash", "tool_input": {"command": "git push"}}]}
+    for answer in ("GROOMED: Issue #7", "ACCEPTED: Issue #7"):
+        assert task.play(PM, answer, **denied).exit_code == 3  # a human still looks at it
+    assert not stopped(task, PM)
+    for _ in range(3):
+        task.play(QA, "QA FAIL: Issue #7", **denied)
+    assert stopped(task, QA)  # what it said still counts
+
+
 def test_a_handoff_without_evidence_counts(task: Task, monkeypatch: pytest.MonkeyPatch) -> None:
     class Refuses:
         journal = "x"

@@ -93,9 +93,18 @@
     - `QA FAIL` et `REJECTED` comptent maintenant comme un travail fini : le ticket part en rework au lieu de s'arrêter.
     - Disjoncteur : un travail fini avec une commande refusée n'est plus un échec. Le code 3 reste, et le résultat compte (retour, acceptation).
     - Vérifié en rejouant les refus de vrais agents, pas encore dans un `/execute` complet.
+23. **Moins d'arrêts inutiles** : 2026-12-31. Tiré des journaux de vrais runs, où une commande refusée ou une étape oubliée arrêtait un travail fini.
+    - `allow_report.py` (PermissionRequest) répond oui quand Claude Code demande une permission pour un seul appel `tracker_*` qui publie un texte littéral. Muet pour tout le reste. Il n'agit pas en mode `dontAsk` (doc officielle).
+    - `dev_team spec_to_tests.py --issue N` lit le ticket lui-même : plus de pipe. L'ancienne forme marche encore.
+    - `rules/general.md` donne la liste des commandes `tracker_*` et demande Edit ou Write pour changer un fichier, jamais un script.
+    - `QA PASS` avec la suite verte, mais sans les tests d'acceptation sur le code final : le lanceur les lance lui-même, hors sandbox et sans les jetons de la session. Rouges ou illisibles, le relais reste refusé. S'ils étaient déjà rouges, il ne les relance pas.
+    - `ANSWERED` (réponse du PM) compte comme un travail fini.
+    - Un projet en mode copie : `upgrade_project.py`, puis fusionner `settings.json` pour brancher le nouveau hook. En mode plugin : `migrate_to_plugin.py --apply` pour les règles.
+    - Reste : aucun essai avec un vrai agent.
 
 ## Pas vérifié
 
+- `allow_report.py` dans un vrai `claude -p` : la doc dit que ce hook y répond, les tests lui envoient seulement des demandes simulées.
 - `/execute` dans l'onglet Code de l'application Claude. `env.sh` y trouve le `.venv` du projet sans activation, vérifié seulement par simulation.
 - La mise à jour du plugin installé depuis GitHub, et un agent réel lancé avec cette copie.
 - `/execute` avec plusieurs tâches et de vrais agents : tests automatiques avec un faux Claude seulement.

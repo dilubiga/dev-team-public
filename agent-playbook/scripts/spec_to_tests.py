@@ -12,7 +12,7 @@ or with a list of spec gaps (exit 3), e.g. when the spec does not name the
 function under test. Spec gaps go back to the PM, not into guessed tests.
 
 Usage:
-    tracker_view_issue_comments --id 7 | python .claude/scripts/spec_to_tests.py --issue 7
+    dev_team spec_to_tests.py --issue 7        (env.sh reads the issue and passes it on stdin)
     python .claude/scripts/spec_to_tests.py --issue 7 --spec spec.md --qa-standards CLAUDE.md
 
 With ``--acceptance`` (during grooming) the file is tests/acceptance/issue_7.py,

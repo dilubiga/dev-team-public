@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 PLAYBOOK = Path(__file__).resolve().parents[2]
@@ -53,3 +54,9 @@ def test_agent_prompts_never_use_forms_claude_code_cannot_approve() -> None:
     for file in files:
         for line in file.read_text(encoding="utf-8").splitlines():
             assert not line.strip().startswith(("source .claude/env.sh", "${PY")), f"{file.name}: {line}"
+
+
+def test_the_rules_name_every_tracker_verb() -> None:
+    """Agents that don't know a verb exists go looking for it, and that search is refused."""
+    verbs = set(re.findall(r"^(tracker_\w+)\(\)", (PLAYBOOK / "lib/tracker/tracker.sh").read_text(encoding="utf-8"), re.MULTILINE))
+    assert verbs and verbs <= set(re.findall(r"`(tracker_\w+)`", (PLAYBOOK / "rules/general.md").read_text(encoding="utf-8")))

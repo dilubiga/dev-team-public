@@ -65,7 +65,7 @@ LOG = logging.getLogger("run_headless")
 PERMISSION_MODES = ("default", "acceptEdits", "plan", "dontAsk", "auto")
 UNTRUSTED = "has not been trusted"  # Claude Code's own warning, on stderr
 BLOCKED = re.compile(r"^\W*(?:[A-Z]+ )+BLOCKED\b", re.MULTILINE)
-FINISHED = re.compile(r"^\W*(?:SWE COMPLETE|QA PASS|QA (?:CYCLE \d+ )?FAIL|ACCEPTANCE TESTS READY|GROOMED|ACCEPTED|REJECTED|DOCS DONE)\b",
+FINISHED = re.compile(r"^\W*(?:SWE COMPLETE|QA PASS|QA (?:CYCLE \d+ )?FAIL|ACCEPTANCE TESTS READY|GROOMED|ANSWERED|ACCEPTED|REJECTED|DOCS DONE)\b",
                       re.MULTILINE)
 SENSITIVE = re.compile(r"\bpush\b|\brm\b|\breset\b|\bclean\b|\bcurl\b|\bwget\b|\binstall\b|\bsudo\b|--write-manifest|--no-verify|"
                        r"\bgh\b|\baz\b|run_headless|breaker|batch\.py|task_worktrees|\.claude/|\.env\b|\.ssh|golden/|\bcommit\b|tracker_(?!view|list)")

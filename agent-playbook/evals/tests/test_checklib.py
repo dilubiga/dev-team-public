@@ -117,6 +117,10 @@ ENV = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(EVALS), os.
 def _prepare(task_dir: Path, tmp_path: Path, with_solution: bool) -> Path:
     repo = tmp_path / "repo"
     subprocess.run(["git", "clone", "-q", SOURCE, str(repo)], check=True)
+    # The task's own start: the project has moved on since, and an oracle written
+    # for that code can break newer tests.
+    base = json.loads((task_dir / "task.json").read_text(encoding="utf-8"))["base"]
+    subprocess.run(["git", "checkout", "-q", base], cwd=repo, check=True)
     if (task_dir / "setup.py").exists():
         subprocess.run([sys.executable, str(task_dir / "setup.py"), str(repo)], check=True, env=ENV)
     subprocess.run(["git", "add", "-A"], cwd=repo, check=True)

@@ -15,7 +15,7 @@ Keep them next to that project and point `--tasks-dir` at the folder:
 
 ```
 <tasks-dir>/<id>/task.json   id, kind ("pipeline" or "qa"), base commit, title, raw description,
-                             expect (qa_verdict, bug_keywords), qa_fixture (QA tasks: the
+                             expect (qa_verdict, bug_keywords, valid_findings), qa_fixture (QA tasks: the
                              groomed spec and implementation report the tester receives)
 <tasks-dir>/<id>/check.py    hidden check: prints {"success": bool, "detail": str} as its last line
 <tasks-dir>/<id>/setup.py    optional: prepares the base commit
@@ -53,6 +53,7 @@ make eval SOURCE=../../my-project TASKS=../../my-evals/tasks OUT=evals/results/a
 make eval SOURCE=... TASKS=... REPS=1 EVAL_ARGS="--tasks q1 p2 --max-total-usd 5" OUT=evals/results/pilot.jsonl
 make eval-report OUT=evals/results/after.jsonl
 make eval-compare BEFORE=evals/results/before.jsonl AFTER=evals/results/after.jsonl
+make eval-rescore TASKS=../../my-evals/tasks OUT=evals/results/before.jsonl     # writes before.rescored.jsonl, free
 make test-evals                                                       # runner tests, fake launcher, free
 EVAL_SOURCE=../../my-project EVAL_TASKS=../../my-evals/tasks make test-evals   # also: each check fails on the start and passes on the oracle
 ```
@@ -68,6 +69,15 @@ environment, so they cannot touch the real issues or push. The clone sits in a t
 folder Claude Code has never trusted, so the project's allow rules are ignored; the runner
 passes `--allowed-tools Bash Read Edit Write Glob Grep` instead, and the team's deny rules,
 guards and write scopes still apply. Every step has a dollar and a turn ceiling.
+
+## When a healthy task has a real flaw
+
+A task meant to be healthy can hide a flaw of its own, such as a test that cites a
+textbook value the book does not print. A QA that raises it is right. List the words
+that name the flaw in `expect.valid_findings` (keyword groups, every group must match
+the report or a stage's answer): such a flag then counts as a success, not a false
+alarm (`justified_flag`). Score older result files again with `make eval-rescore`, so
+both sides of a comparison use the same rules; the old values stay in `score_v1`.
 
 ## Reading the numbers
 

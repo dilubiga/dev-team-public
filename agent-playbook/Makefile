@@ -7,7 +7,7 @@
 #   check   — re-run `build` and fail if working tree changes (CI gate).
 #   clean   — remove generated chatmodes (agents/ are committed).
 
-.PHONY: build test test-evals eval eval-dry-run eval-report eval-compare test-demo test-demo-hooks test-supply-chain deps-ci test-hooks test-tracker test-tracker-bats test-tracker-pytest coverage-tracker test-scripts check clean require-bats lint
+.PHONY: build test test-evals eval eval-dry-run eval-report eval-compare eval-rescore test-demo test-demo-hooks test-supply-chain deps-ci test-hooks test-tracker test-tracker-bats test-tracker-pytest coverage-tracker test-scripts check clean require-bats lint
 
 build:
 	@bash scripts/build-prompts.sh
@@ -39,6 +39,9 @@ eval-report:
 
 eval-compare:
 	@python evals/report.py $(BEFORE) $(AFTER)
+
+eval-rescore:
+	@python evals/rescore.py --tasks-dir "$(TASKS)" $(OUT) $(OUT:.jsonl=.rescored.jsonl)
 
 # Phase 2 demo, offline half: pipes payloads into the deployed hooks (no API call).
 # The live half (claude -p on haiku) is `python scripts/demos/phase2.py`.

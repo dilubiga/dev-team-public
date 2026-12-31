@@ -30,6 +30,7 @@ METRICS = (
     "bug_found",
     "bug_missed",
     "false_alarm",
+    "justified_flag",
 )
 
 

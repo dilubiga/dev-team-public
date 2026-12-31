@@ -432,6 +432,18 @@ def bug_found(task: Task, verdict: str, report: str) -> bool | None:
     return all(any(word.lower() in lowered for word in group) for group in groups)
 
 
+def valid_finding(task: Task, text: str) -> bool:
+    """A flag on a "healthy" task that names a real flaw of the task itself.
+
+    ``expect.valid_findings`` lists keyword groups; the flag counts when every
+    group has a word in the text. Example: a test that cites a textbook value
+    the textbook does not print. Raising it is right, not a false alarm.
+    """
+    groups: list[list[str]] = task.expect.get("valid_findings", [])
+    lowered = text.lower()
+    return bool(groups) and all(any(word.lower() in lowered for word in group) for group in groups)
+
+
 def _has_marker(stage: dict[str, Any], marker: str) -> bool:
     return marker in stage.get("markers", []) or marker in stage.get("result_tail", "")
 
@@ -595,11 +607,14 @@ def score(task: Task, run: dict[str, Any], final_check: dict[str, Any], report: 
     if task.kind == "qa":
         expected = task.expect.get("qa_verdict", "PASS")
         found = bug_found(task, first, report)
+        text = "\n".join([report, *(s.get("result_tail", "") for s in run.get("stages", []))])
+        justified = expected == "PASS" and first != "PASS" and valid_finding(task, text)
         return {
-            "success": first == expected and (found is not False),
+            "success": (first == expected and (found is not False)) or justified,
             "bug_found": found,
             "bug_missed": (found is False) if found is not None else None,
-            "false_alarm": expected == "PASS" and first == "FAIL",
+            "false_alarm": expected == "PASS" and first == "FAIL" and not justified,
+            "justified_flag": justified,
         }
     # Pipeline: success = accepted AND the hidden check passes on the final tree.
     checks = run["checks_after_swe"]

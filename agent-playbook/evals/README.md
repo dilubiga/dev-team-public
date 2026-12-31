@@ -75,7 +75,7 @@ guards and write scopes still apply. Every step has a dollar and a turn ceiling.
 A task meant to be healthy can hide a flaw of its own, such as a test that cites a
 textbook value the book does not print. A QA that raises it is right. List the words
 that name the flaw in `expect.valid_findings` (keyword groups, every group must match
-the report or a stage's answer): such a flag then counts as a success, not a false
+the QA report or the tester's or PM's answer): such a flag then counts as a success, not a false
 alarm (`justified_flag`). Score older result files again with `make eval-rescore`, so
 both sides of a comparison use the same rules; the old values stay in `score_v1`.
 

@@ -607,7 +607,10 @@ def score(task: Task, run: dict[str, Any], final_check: dict[str, Any], report: 
     if task.kind == "qa":
         expected = task.expect.get("qa_verdict", "PASS")
         found = bug_found(task, first, report)
-        text = "\n".join([report, *(s.get("result_tail", "") for s in run.get("stages", []))])
+        # The reviewer's caption lists generic defects, so only the tester and the PM count.
+        judges = ("tester", "product-manager")
+        tails = [s.get("result_tail", "") for s in run.get("stages", []) if s.get("agent") in judges]
+        text = "\n".join([report, *tails])
         justified = expected == "PASS" and first != "PASS" and valid_finding(task, text)
         return {
             "success": (first == expected and (found is not False)) or justified,
@@ -640,6 +643,7 @@ def run_one(task: Task, rep: int, source: Path, cfg: Config, keep: bool = False)
         report = latest_qa_report(repo)
         record.update(run)
         record.update(score(task, run, final_check, report))
+        record["qa_report_tail"] = report[-4000:]
         record["final_check"] = final_check
         if task.kind == "pipeline" and run["outcome"] == "accepted":
             record["verify_ok"] = verify(repo, env)

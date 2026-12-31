@@ -4,10 +4,12 @@
 Usage:
     python evals/rescore.py --tasks-dir DIR results/in.jsonl results/out.jsonl
 
-QA-only records get their success and false-alarm fields recomputed from what
-the record kept (verdict and the end of each stage's answer). The old values
-stay in ``score_v1``, so a comparison can always go back to them. Pipeline
-records are copied unchanged. No model runs: this costs nothing.
+Only QA records of a healthy task that lists ``expect.valid_findings`` are
+scored again, from what the record kept (verdict, the end of the tester's and
+the PM's answers, and the QA report when the record has it). Older records do
+not keep the QA report, so seeded-bug tasks, whose score reads it, and every
+other record are copied unchanged. The old values stay in ``score_v1``. No
+model runs: this costs nothing.
 """
 
 from __future__ import annotations
@@ -23,12 +25,13 @@ SCORED = ("success", "bug_found", "bug_missed", "false_alarm", "justified_flag")
 
 def rescore_record(record: dict, tasks: dict[str, Task]) -> dict:
     """Return a copy of one record scored with the current rules."""
-    if record.get("kind") != "qa" or "qa_verdicts" not in record or record.get("task") not in tasks:
+    task = tasks.get(record.get("task", ""))
+    if (record.get("kind") != "qa" or "qa_verdicts" not in record or task is None
+            or task.expect.get("qa_verdict", "PASS") != "PASS" or not task.expect.get("valid_findings")):
         return record
-    task = tasks[record["task"]]
     out = dict(record)
     out.setdefault("score_v1", {k: record.get(k) for k in SCORED if k in record})
-    out.update(score(task, record, {"success": None}, ""))
+    out.update(score(task, record, {"success": None}, record.get("qa_report_tail", "")))
     return out
 
 

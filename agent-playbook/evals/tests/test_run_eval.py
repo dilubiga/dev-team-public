@@ -199,14 +199,15 @@ HULL = {"qa_verdict": "PASS", "valid_findings": [["hull"], ["1.12", "not printed
 @pytest.mark.parametrize("verdict", ["FAIL", "BLOCKED", "REFUSED"])
 def test_score_flag_on_a_real_task_flaw_is_right(verdict):
     healthy = rv.Task("i", "qa", "b", "t", "r", HULL, Path("."))
-    run = {"qa_verdicts": [verdict], "stages": [{"result_tail": "Hull's example is a put at 1.12"}]}
+    run = {"qa_verdicts": [verdict], "stages": [{"agent": "tester", "result_tail": "Hull's example is a put at 1.12"}]}
     s = rv.score(healthy, run, {}, "")
     assert s["success"] is True and s["false_alarm"] is False and s["justified_flag"] is True
 
 
 def test_score_other_flag_on_healthy_task_stays_false_alarm():
     healthy = rv.Task("i", "qa", "b", "t", "r", HULL, Path("."))
-    run = {"qa_verdicts": ["FAIL"], "stages": [{"result_tail": "Hull cited; rounding looks odd"}]}
+    run = {"qa_verdicts": ["FAIL"], "stages": [{"agent": "tester", "result_tail": "Hull cited; rounding looks odd"},
+                                               {"agent": "qa-reviewer", "result_tail": "Hull: cannot verify"}]}
     s = rv.score(healthy, run, {}, "")
     assert s["success"] is False and s["false_alarm"] is True and s["justified_flag"] is False
     s = rv.score(healthy, {"qa_verdicts": ["PASS"], "stages": []}, {}, "")
@@ -222,16 +223,24 @@ def test_rescore_keeps_old_scores(tmp_path):
         {"id": "q3", "kind": "qa", "base": "b", "title": "t", "raw": "r", "expect": HULL}))
     old = {"task": "q3", "kind": "qa", "rep": 0, "qa_verdicts": ["FAIL"], "success": False,
            "false_alarm": True, "bug_found": None, "bug_missed": None,
-           "stages": [{"result_tail": "Hull prints 1.12 for a put"}]}
+           "stages": [{"agent": "product-manager", "result_tail": "Hull prints 1.12 for a put"}]}
     other = {"task": "p1", "kind": "pipeline", "rep": 0, "success": True}
+    seeded_dir = tmp_path / "tasks" / "q1"
+    seeded_dir.mkdir()
+    (seeded_dir / "task.json").write_text(json.dumps(
+        {"id": "q1", "kind": "qa", "base": "b", "title": "t", "raw": "r",
+         "expect": {"qa_verdict": "FAIL", "bug_keywords": [["gamma"]]}}))
+    seeded = {"task": "q1", "kind": "qa", "rep": 0, "qa_verdicts": ["FAIL"], "success": True,
+              "bug_found": True, "bug_missed": False, "false_alarm": False, "stages": []}
     src = tmp_path / "in.jsonl"
-    src.write_text(json.dumps(old) + "\n" + json.dumps(other) + "\n")
+    src.write_text("".join(json.dumps(r) + "\n" for r in (old, other, seeded)))
     out = tmp_path / "out.jsonl"
     assert rescore.main(["--tasks-dir", str(tmp_path / "tasks"), str(src), str(out)]) == 0
-    first, second = [json.loads(line) for line in out.read_text().splitlines()]
+    first, second, third = [json.loads(line) for line in out.read_text().splitlines()]
     assert first["success"] is True and first["false_alarm"] is False
     assert first["score_v1"] == {"success": False, "bug_found": None, "bug_missed": None, "false_alarm": True}
     assert second == other
+    assert third == seeded  # the old record has no QA report: its score stays as it was
 
 
 def test_score_pipeline_counts_false_alarms_and_misses():

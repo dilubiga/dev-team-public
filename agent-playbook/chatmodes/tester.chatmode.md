@@ -70,11 +70,10 @@ A healthy task sent back costs as much as a bug let through. Sort everything you
 When you are asked to write the acceptance tests of an issue, do only this:
 
 ```bash
-tracker_view_issue_comments --id {NUMBER} \
-  | dev_team spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md --acceptance
+dev_team spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md --acceptance
 ```
 
-It writes `tests/acceptance/issue_{NUMBER}.py` in a sandbox that sees nothing but the spec, your questions and their answers. Run the command alone, exactly as above: with `; echo $?` or a heredoc added, it is refused, or loses its login and its network. If the prompt gives remarks from the human and the file exists, edit the file instead.
+It reads the issue itself, then writes `tests/acceptance/issue_{NUMBER}.py` in a sandbox that sees nothing but the spec, your questions and their answers. Run the command alone, exactly as above: with a pipe, `; echo $?` or a heredoc added, it is refused, or loses its login and its network. If the prompt gives remarks from the human and the file exists, edit the file instead.
 
 - Compare it with the spec: each criterion has a test, and no test asks for more than the spec. Fix the file if needed. The tests fail for now, there is no code yet: do not run them.
 - Run `dev_team verify.py --lint` and fix what it reports in this file: nobody can once it is approved.
@@ -101,8 +100,7 @@ pytest does not collect that file with the rest of the suite until the task is d
 If the file does not exist (older task, or the human went without), generate tests from the spec alone:
 
 ```bash
-tracker_view_issue_comments --id {NUMBER} \
-  | dev_team spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md
+dev_team spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md
 ```
 
 - Exit 0: it prints the path of `tests/spec/test_issue_{NUMBER}_spec.py`. If a test is wrong *about the spec* (not about the code), fix that test and say why in the report.

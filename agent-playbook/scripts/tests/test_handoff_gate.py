@@ -111,6 +111,39 @@ def test_qa_verdicts(agent: Agent) -> None:
     assert agent.play(QA, PASS, agent.tests, lambda: agent.tests(GREEN, "pytest tests/test_a.py")).status == "ok"
 
 
+def test_the_acceptance_tests_may_run_after_the_whole_suite(agent: Agent) -> None:
+    """Seen with a real agent: 450 passed, then only the acceptance tests, 62 passed. It gave the count of the suite."""
+    suite = lambda: agent.tests("450 passed in 9.10s", "run_pytest --tb=short -q tests tests/acceptance/issue_21.py")
+    own = lambda: agent.tests("62 passed in 1.10s", "run_pytest tests/acceptance/issue_21.py --tb=short -q")
+    answer = "SWE COMPLETE: Issue #21. Tests: {} passed in the full suite, plus 62 passed in the acceptance file."
+    assert agent.play(SWE, answer.format(450), suite, own).status == "ok"
+    assert agent.play(SWE, "SWE COMPLETE: #21. Tests: 62 passed.", suite, own).status == "ok"
+    assert refused(agent.play(SWE, answer.format(451), suite, own), "says 451 passed", "says 62", "whole suite 450")
+
+
+def test_two_test_runs_in_one_command(agent: Agent) -> None:
+    both = lambda: agent.tests("450 passed in 9.10s\n62 passed in 1.10s", "run_pytest -q; run_pytest -q tests/acceptance/issue_21.py")
+    assert agent.play(QA, "QA PASS: #21. Tests: 450 passed.", both).status == "ok"
+    assert refused(agent.play(QA, "QA PASS: #21. Tests: 512 passed.", both), "says 512 passed")
+    half = lambda: agent.tests("1 failed, 449 passed in 9.10s\n62 passed in 1.10s", "run_pytest -q; run_pytest -q tests/a.py")
+    assert refused(agent.play(QA, "QA PASS: #21. Tests: 62 passed.", half), "not green")
+
+
+def test_a_long_output_is_read_from_its_file(agent: Agent, tmp_path: Path) -> None:
+    """Above 30,000 characters the hook gets the beginning of the output, and the path of a file with all of it."""
+    file = tmp_path / "output.txt"
+    cut = {"tool_response": {"stdout": "tests/test_a.py::test_a PASSED\n1 passed in 0.01s\ntests/te", "stderr": "",
+                             "interrupted": False, "persistedOutputPath": str(file), "persistedOutputSize": 50436}}
+    long = lambda: agent.tests("", "run_pytest --tb=long -v 2>&1", **cut)
+    answer = "QA PASS: Issue #21. Tests: 454 passed."
+    file.write_text("tests/test_a.py::test_a PASSED\n" * 2000 + "==== 454 passed in 36.74s ====\n", encoding="utf-8")
+    assert agent.play(QA, answer, long).status == "ok"
+    file.write_text("==== 1 failed, 453 passed in 36.74s ====\n", encoding="utf-8")
+    assert refused(agent.play(QA, answer, long), "not green")
+    file.unlink()  # what is left of the output has a summary, but maybe not the last one
+    assert refused(agent.play(QA, answer, long), "unknown")
+
+
 # ── What is refused ──────────────────────────────────────────────────────────
 def test_no_run_or_a_red_one(agent: Agent) -> None:
     assert refused(agent.play(SWE, DONE), "no test run was recorded")
@@ -144,6 +177,15 @@ def test_qa_pass_needs_the_whole_suite_on_the_final_code(agent: Agent) -> None:
     late = lambda: agent.write("tests/test_c.py", "def test_c(): pass\n")
     assert refused(agent.play(QA, PASS, agent.tests, late, partial), "whole suite")
     assert refused(agent.play(QA, PASS, lambda: agent.tests(RED), partial), "whole suite is not green")
+
+
+def test_the_count_of_the_suite_must_be_green_and_on_the_final_code(agent: Agent) -> None:
+    partial = lambda: agent.tests("1 passed in 0.01s", "run_pytest tests/test_a.py")
+    late = lambda: agent.write("src/a.py", "A = 4\n")
+    assert refused(agent.play(SWE, DONE, agent.tests, late, partial), "says 3 passed", "says 1")
+    red = lambda: agent.tests("1 failed, 3 passed in 0.10s")
+    assert refused(agent.play(SWE, DONE, red, partial), "says 3 passed", "says 1")
+    assert refused(agent.play(SWE, DONE, agent.tests, red, partial), "says 3 passed", "says 1")
 
 
 @pytest.mark.parametrize("answer", ["All good!", "The QA PASS is near", "QA PASS: #7\nQA FAIL: #7"])
@@ -230,6 +272,7 @@ def test_counts(text: str, want: tuple[int, int, int] | None) -> None:
 
 @pytest.mark.parametrize(("args", "want"), [
     ("", True), ("-q --tb=long -v", True), ("tests/ -x", True), ("-n 4 --tb short", True), ("-p no:cacheprovider", True),
+    ("tests tests/acceptance/issue_7.py", True), ("tests/acceptance/issue_7.py", False), ("tests -k foo", False),
     ("tests/test_a.py", False), ("-k foo", False), ("-m unit", False), ("--lf", False), ("--ignore=tests/slow", False)])
 def test_whole_suite(args: str, want: bool) -> None:
     assert covers_everything(args.split()) is want
@@ -283,14 +326,48 @@ def test_qa_pass_needs_the_acceptance_tests_green(approved: Agent) -> None:
     own = lambda: approved.tests("1 passed in 0.01s", f"run_pytest {OWN}")
     assert play7(approved, QA, PASS, own, approved.tests).status == "ok"
     assert play7(approved, QA, PASS, approved.tests, own).status == "ok"
-    assert refused(play7(approved, QA, PASS, approved.tests), "acceptance tests are not green")
+    assert refused(play7(approved, QA, PASS, lambda: approved.tests(RED, f"run_pytest {OWN}"), approved.tests),
+                   "acceptance tests are not green")
 
 
-@pytest.mark.parametrize(("output", "command"), [(RED, f"run_pytest {OWN}"), ("1 passed in 1s", f"run_pytest {OWN} -k x"),
-                                                 ("1 passed in 1s", "run_pytest tests/acceptance/issue_8.py")])
-def test_what_does_not_count_as_running_them(approved: Agent, output: str, command: str) -> None:
-    record = play7(approved, QA, PASS, lambda: approved.tests(output, command), approved.tests)
-    assert refused(record, "acceptance tests are not green")
+@pytest.mark.parametrize("command", ["", f"run_pytest {OWN} -k x", "run_pytest tests/acceptance/issue_8.py",
+                                     f"run_pytest tests {OWN}"])  # pytest 9 skips it
+def test_the_launcher_runs_them_if_the_tester_did_not(approved: Agent, command: str) -> None:
+    """Seen with real agents, twice: a test file added after the acceptance run, then only the whole suite again."""
+    early = (lambda: approved.tests("3 passed in 1s", command)) if command else (lambda: None)
+    record = play7(approved, QA, PASS, early, approved.tests)
+    assert (record.status, record.reasons) == ("ok", ())
+    assert any("the launcher ran" in w and "1 passed, 0 failed" in w for w in record.warnings)
+
+
+def test_a_test_added_after_the_acceptance_run(approved: Agent) -> None:
+    own = lambda: approved.tests("1 passed in 0.01s", f"run_pytest {OWN}")
+    late = lambda: approved.write("tests/test_late.py", "def test_late(): pass\n")
+    assert play7(approved, QA, PASS, own, late, approved.tests).status == "ok"
+
+
+@pytest.mark.parametrize("body", ["def test_x(): assert 0\n", "import ghost\n", "X = 1\n"])  # red, broken, empty
+def test_the_launchers_own_run_must_be_green(agent: Agent, project: Path, body: str) -> None:
+    agent.write(OWN, body)
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "approve")
+    assert play7(agent, QA, PASS, agent.tests).exit_code == 5
+
+
+def test_the_launcher_does_not_run_what_cannot_pass(approved: Agent) -> None:
+    late = lambda: approved.write("src/late.py", "")
+    partial = lambda: approved.tests(GREEN, "run_pytest tests/test_a.py")
+    record = play7(approved, QA, PASS, partial)
+    assert refused(record, "whole suite") and not any("launcher" in w for w in record.warnings)
+    assert refused(play7(approved, QA, PASS, approved.tests, late), "src/late.py")
+
+
+def test_the_launchers_run_does_not_see_the_tokens(agent: Agent, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GH_TOKEN", "x")
+    agent.write(OWN, "import os\ndef test_x(): assert 'GH_TOKEN' not in os.environ\n")
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "approve")
+    assert play7(agent, QA, PASS, agent.tests).status == "ok"
 
 
 @pytest.mark.parametrize(("role", "answer"), [(SWE, DONE), (QA, PASS), ("product-manager", "done")])
@@ -342,6 +419,67 @@ def test_a_refused_command_does_not_stop_proven_work(agent: Agent, command: str)
 def test_what_still_stops_it(agent: Agent, extra: dict) -> None:
     agent.extra = extra
     assert agent.play(SWE, DONE, agent.tests).exit_code != 0
+
+
+@pytest.mark.parametrize("command", [  # the first four were seen with real agents, after the work was done
+    "ls -la --time-sort=yes .claude/evidence .claude/review 2>/dev/null || ls -la .claude/evidence",
+    'grep -rnE "[0-9]+ (passed|failed)" .claude/evidence logs | cut -c1-400 | tail -30',
+    'grep -n "" .claude/oracles.txt',
+    'tracker_view_issue_comments --id 7 | grep -nE "^## |passed in"; gh issue view 7 --json labels,state',
+    "sed -n '1,40p' .claude/env.sh", "find .claude -name '*.py' | xargs grep -l commit", "git log --oneline -- .claude/scripts"])
+def test_a_refused_read_does_not_stop_proven_work(agent: Agent, command: str) -> None:
+    agent.extra = denied(command)
+    record = agent.play("product-manager", "Review posted.\n\nACCEPTED: Issue #7")
+    assert (record.status, record.exit_code, record.reasons) == ("ok", 0, ())
+    assert record.warnings[0].startswith("refused: Bash")
+
+
+@pytest.mark.parametrize("command", [
+    "cat .claude/project.env", "cat ~/.ssh/id_rsa", "cat ~/.config/gh/hosts.yml", "sudo cat .claude/x", "echo x > .claude/settings.json",
+    "sort -o .claude/a b", "sort -ro .claude/a b", "find .claude/x -delete", "find .claude -name x | xargs rm", "sed -i s/a/b/ .claude/env.sh",
+    "sed -n 'w .claude/x' a", "ls .claude; rm -rf build", 'ls "$(rm .claude/x)"', "grep x .claude/a `rm b`", "gh issue close 7",
+    "gh api repos/x", "git log --output=.claude/x", "git commit -m x", "cat .claude/a | tee b", "grep 'x .claude/a", "env gh pr merge 7"])
+def test_a_refused_write_or_secret_still_stops_it(agent: Agent, command: str) -> None:
+    agent.extra = denied(command)
+    assert agent.play("product-manager", "ACCEPTED: Issue #7").status == "blocked"
+
+
+def comment(heading: str, number: int = 7, end: str = "") -> str:
+    return f"tracker_comment_issue --id {number} --body \"$(cat <<'EOF'\n{heading}\nI did not commit.\nEOF\n)\"{end}"
+
+
+def test_a_refused_report_that_was_posted_afterwards(agent: Agent) -> None:
+    """Seen with real agents on most runs: Claude Code refuses the first heredoc, the same report then goes through."""
+    def play(refusal: str, *commands: str, **extra: object) -> str:
+        agent.extra = denied(refusal)
+        return agent.play(SWE, DONE, agent.tests, *[lambda c=c: agent.tests("", c, **extra) for c in commands]).status
+
+    report = comment("## Implementation Report (part 1 of 2)")
+    assert play(report, comment("## Implementation Report")) == "ok"
+    assert play(report) == "blocked"  # never posted
+    assert play(report, comment("## Backlog Capture")) == play(report, comment("## Implementation Report", 8)) == "blocked"
+    failed = {"hook_event_name": "PostToolUseFailure", "error": "Exit code 1"}
+    assert play(report, comment("## Implementation Report"), **failed) == "blocked"
+    for other in (comment("## Implementation Report", end="; git push"), report.replace("I did", "x\nEOF\n)$(rm y)\nI did")):
+        assert play(other, comment("## Implementation Report")) == "blocked"
+
+
+def test_a_posted_report_is_not_a_test_run(agent: Agent) -> None:
+    posted = lambda: agent.tests("", comment("## Implementation Report"))
+    assert refused(agent.play(SWE, DONE, posted), "no test run was recorded")
+    assert agent.play(SWE, DONE, agent.tests, posted).status == "ok"
+
+
+@pytest.mark.parametrize(("role", "answer"), [(QA, "QA FAIL: Issue #7"), (QA, "QA CYCLE 3 FAIL: Issue #7"),
+                                              ("product-manager", "REJECTED: Issue #7")])
+def test_a_negative_verdict_is_finished_work_too(agent: Agent, role: str, answer: str) -> None:
+    agent.extra = denied("ls .claude/review")
+    assert agent.play(role, answer, agent.tests).status == "ok"
+
+
+def test_the_pms_answer_is_finished_work_too(agent: Agent) -> None:
+    agent.extra = denied("ls .claude/review")
+    assert agent.play("product-manager", "ANSWERED: Issue #7 — 2 question(s).").status == "ok"
 
 
 def test_unfinished_work_is_still_stopped_and_the_model_still_checked(agent: Agent) -> None:

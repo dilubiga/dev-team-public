@@ -33,6 +33,23 @@ Use these functions, never the bare binary name:
 
 Read and change issues with the `tracker_*` verbs (loaded like the toolchain), not with `gh` or `az`: a verb changes the state, the role and the board column together, and a direct call leaves them in disagreement. The same verbs work in file, GitHub and Azure modes, so you never need to know which one is active. In file mode, "comment on the issue" adds the text to the task's file in `tracker/`.
 
+These are all the verbs. Don't look for others with `type`, `declare -F` or `grep`:
+
+| Verb | Options |
+|---|---|
+| `tracker_list_issues` | `--state`, `--role`, `--priority`, `--search`, `--count` |
+| `tracker_view_issue`, `tracker_view_issue_comments` | `--id`. The first gives title, state, role and body; the second adds every comment |
+| `tracker_comment_issue` | `--id --body` |
+| `tracker_transition` | `--id --from-state --to-state`, then `--from-role`, `--to-role`, `--qa-cycle` |
+| `tracker_set_qa_cycle` | `--id --cycle` |
+| `tracker_block_issue`, `tracker_close_issue` | `--id`, then `--comment` |
+| `tracker_unblock_issue` | `--id`, then `--to-role` |
+| `tracker_create_issue` | `--title --body --type --priority --role --state` |
+| `tracker_capture_backlog_item` | `--title --body`, then `--parent-id` |
+| `tracker_promote_backlog_item` | `--id --priority` |
+
+A verb that fails prints its error: no `; echo "exit=$?"` after it.
+
 Post a comment in exactly this form, as a Bash command of its own (no variable, no `echo`, nothing before or after):
 
 ```bash
@@ -44,6 +61,10 @@ EOF
 ```
 
 Claude Code refuses a quoted text with a line starting with `#`, and one refused command marks your whole run as blocked. Nothing is expanded inside the heredoc: paste values, not `$(…)`.
+
+## Changing files
+
+Change a file with the Edit tool, create one with Write. Never write a script (`run_py -c`, `python - <<EOF`, `sed -i`, a file in `$TMPDIR`) to do it: Claude Code refuses it in unattended runs, and the write guards can't tell what it changes. For the same edit in many places, use Edit with `replace_all`.
 
 ## MCP servers
 

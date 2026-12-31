@@ -81,13 +81,34 @@
     - nº 3 : mettre à jour un plugin déjà installé, puis lancer un vrai agent avec cette copie.
     - nº 4 : un lot de plusieurs tâches avec de vrais agents.
     - nº 5 : l'essai Azure, et un ticket `/execute` complet en suivi GitHub.
-21. **Dépôt recréé** : 2026-12-31. Nouveau dépôt, nouvel historique. Les fichiers de `main` n'ont pas changé, mais tous les SHA oui.
+21. **Décompte des tests au relais** : 2026-12-30. Deux refus à tort (code 5) vus avec de vrais agents, tests tous verts.
+    - Au-delà de 30 000 caractères, le hook ne reçoit que le début de la sortie, sans le résumé de pytest. `evidence_log.py` et `trim_output.py` lisent maintenant le fichier complet (`persistedOutputPath`). S'il est illisible, le relais reste refusé.
+    - L'agent annonçait le total de la suite, puis relançait les tests d'acceptation. Les deux totaux sont acceptés, si la suite est verte sur le code final.
+    - Trouvé en route : `pytest tests tests/acceptance/issue_N.py` ne lance pas le deuxième (pytest 9 le croit déjà couvert). Ce run compte comme suite complète, plus comme test d'acceptation.
+    - Reste : un run rouge très long arrive coupé, sans fichier. Un `QA FAIL` dont c'est le seul run est encore refusé.
+    - Un projet en mode copie doit reprendre les hooks et `handoff_gate.py` : `upgrade_project.py`.
+22. **Commandes refusées sans conséquence** : 2026-12-30. Six runs finis avaient été arrêtés, ou l'auraient été, pour une commande refusée.
+    - N'arrêtent plus un rôle qui a fini : une commande qui ne fait que lire, même dans `.claude/` ou avec `gh issue view`, et un rapport refusé puis publié pendant le même run. `evidence_log.py` note chaque rapport publié. Elles restent affichées, en « to check ».
+    - Arrêtent toujours : une écriture, un secret, une commande que l'on ne sait pas lire, un rapport jamais publié.
+    - `QA FAIL` et `REJECTED` comptent maintenant comme un travail fini : le ticket part en rework au lieu de s'arrêter.
+    - Disjoncteur : un travail fini avec une commande refusée n'est plus un échec. Le code 3 reste, et le résultat compte (retour, acceptation).
+    - Vérifié en rejouant les refus de vrais agents, pas encore dans un `/execute` complet.
+23. **Moins d'arrêts inutiles** : 2026-12-31. Tiré des journaux de vrais runs, où une commande refusée ou une étape oubliée arrêtait un travail fini.
+    - `allow_report.py` (PermissionRequest) répond oui quand Claude Code demande une permission pour un seul appel `tracker_*` qui publie un texte littéral. Muet pour tout le reste. Il n'agit pas en mode `dontAsk` (doc officielle).
+    - `dev_team spec_to_tests.py --issue N` lit le ticket lui-même : plus de pipe. L'ancienne forme marche encore.
+    - `rules/general.md` donne la liste des commandes `tracker_*` et demande Edit ou Write pour changer un fichier, jamais un script.
+    - `QA PASS` avec la suite verte, mais sans les tests d'acceptation sur le code final : le lanceur les lance lui-même, hors sandbox et sans les jetons de la session. Rouges ou illisibles, le relais reste refusé. S'ils étaient déjà rouges, il ne les relance pas.
+    - `ANSWERED` (réponse du PM) compte comme un travail fini.
+    - Un projet en mode copie : `upgrade_project.py`, puis fusionner `settings.json` pour brancher le nouveau hook. En mode plugin : `migrate_to_plugin.py --apply` pour les règles.
+    - Reste : aucun essai avec un vrai agent.
+24. **Dépôt recréé** : 2026-12-31. Nouveau dépôt, nouvel historique. Les fichiers de `main` n'ont pas changé, mais tous les SHA oui.
     - Seules les issues ouvertes ont été reprises : 12 à 16 sont devenues 1 à 5. « Ancienne issue » et « ancienne PR » désignent le dépôt d'avant. Les messages de commit citent toujours les anciens numéros.
     - Ne jamais pousser depuis un clone fait avant le 2026-12-31 : les deux historiques sont incompatibles. En faire un neuf.
     - Commits et PR : adresse noreply de GitHub, et pas de lien de session Claude.
 
 ## Pas vérifié
 
+- `allow_report.py` dans un vrai `claude -p` : la doc dit que ce hook y répond, les tests lui envoient seulement des demandes simulées.
 - `/execute` dans l'onglet Code de l'application Claude. `env.sh` y trouve le `.venv` du projet sans activation, vérifié seulement par simulation.
 - La mise à jour du plugin installé depuis GitHub, et un agent réel lancé avec cette copie.
 - `/execute` avec plusieurs tâches et de vrais agents : tests automatiques avec un faux Claude seulement.

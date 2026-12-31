@@ -5,9 +5,12 @@ agent back to work). Before the run it notes the state of the files; after it,
 it checks:
 
     SWE COMPLETE, QA PASS   the last test run is green, the code has not changed
-                            since, and the count given is the real one
+                            since, and the count given is the real one: the last
+                            run's, or the whole suite's if it is green on that code
     QA PASS                 the whole suite ran, not only a part of it
-                            as well as the task's acceptance tests, if it has some
+                            as well as the task's acceptance tests, if it has some.
+                            If only these were not run again after the last change,
+                            the launcher runs them itself
     QA FAIL                 tests really ran
     ACCEPTANCE TESTS READY  the file is there, and it is the only change
     every team role         the files changed are in the role's write scope, and
@@ -24,6 +27,7 @@ Editing the checkout yourself during a run looks like the agent's work.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -36,9 +40,11 @@ from typing import Any
 HOOKS = Path(__file__).resolve().parents[1] / "hooks"  # same layout in the playbook and in .claude/
 sys.path.insert(0, str(HOOKS))
 
-from evidence_log import JOURNAL_VAR, digest, fingerprint, git, head, snapshot
+from _hooklib import UnparseableCommand, simple_commands, split_redirects
+from evidence_log import JOURNAL_VAR, counts, digest, fingerprint, git, head, report, snapshot
 from guard_bash import GENERATED, PLATFORM_ROLES
 from guard_write_scope import load_scope
+from stop_pytest import project_python
 
 __all__ = ["JOURNAL_VAR", "Gate", "Verdict"]
 
@@ -51,6 +57,7 @@ MARKERS = {
                "ready": re.compile(r"^\W*ACCEPTANCE TESTS READY\b", re.MULTILINE)},
 }
 ACCEPTANCE = "tests/acceptance/"
+ACCEPTANCE_TIMEOUT_S = 600
 REFERENCE = re.compile(r"(?<![\w/.:\\-])((?:[\w.-]+/)*[\w-][\w.-]*\.(?:py|pyi|ipynb|md|toml|cfg|ini|json|ya?ml|sh|txt)):(\d+)")
 CLAIM = re.compile(r"\bTests: (\d+) passed\b")
 # Written by the team's own tools on behalf of any role.
@@ -58,6 +65,39 @@ TOOLING = ("tracker/", "logs/", ".claude/evidence/", ".claude/breaker/", ".claud
            ".claude/model-log.jsonl")
 SUPPRESSION = re.compile(r"#\s*(?:noqa|type:\s*ignore|pyright:\s*ignore|pragma:\s*no cover)|"
                          r"\b(?:pytest\.(?:mark\.)?|unittest\.)(?:skip|skipif|skipIf|skipUnless|xfail|importorskip)\b")
+
+# Commands that only read, whatever their options, except those of UNSAFE.
+READERS = frozenset({"ls", "cat", "head", "tail", "wc", "cut", "sort", "tr", "grep", "egrep", "fgrep", "stat", "diff", "cmp", "file",
+                     "basename", "dirname", "pwd", "echo", "printf", "true", "type", "jq", "nl", "column", "find"})
+UNSAFE = re.compile(r"-(?:o.*|-output.*|exec.*|ok.*|delete|fprint.*|fls)")
+GIT_READERS = frozenset({"status", "log", "show", "diff", "ls-files", "ls-tree", "grep", "blame", "rev-parse"})
+SECRET = re.compile(r"\bsudo\b|\.env\b|\.ssh|\.aws|\.config/gh|\.netrc|credential|secret|token", re.IGNORECASE)
+
+SECRET_VAR = re.compile(r"TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY|_PAT$", re.IGNORECASE)
+
+
+def only_reads(command: str) -> bool:
+    """True if every part of `command` is known to read only, and it names no secret. In doubt, False."""
+    if SECRET.search(command) or "$(" in command or "`" in command or "<(" in command:
+        return False
+    try:
+        calls = list(simple_commands(command))
+    except UnparseableCommand:
+        return False
+    for call in calls:
+        (name, *args), targets = split_redirects(call)
+        if any(t != "/dev/null" for t in targets):
+            return False
+        reads = (name in READERS or name.startswith(("tracker_view", "tracker_list"))
+                 or (name == "git" and args[:1] and args[0] in GIT_READERS)
+                 or (name == "gh" and args[:1] in (["issue"], ["pr"]) and args[1:2] in (["view"], ["list"]))
+                 or (name == "sed" and len(args) > 1 and args[0] == "-n" and re.fullmatch(r"[\d,$]+p", args[1])
+                     and not any(a.startswith("-") for a in args[2:])))
+        if name == "sort" and any(a.startswith("-") and "o" in a for a in args):  # -o, -ro, --output: writes a file
+            return False
+        if not reads or (name not in ("grep", "egrep", "fgrep", "echo", "ls") and any(UNSAFE.fullmatch(a) for a in args)):
+            return False
+    return bool(calls)
 
 
 @dataclass
@@ -109,7 +149,13 @@ class Gate:
             if not (self.root / ACCEPTANCE / f"issue_{self.issue}.py").is_file():
                 verdict.reasons.append(f"{ACCEPTANCE}issue_{self.issue or 'N'}.py does not exist")
         elif self.role in PROOF_ROLES:
-            verdict.reasons += self.proof(answer, records)
+            reasons = self.proof(answer, records)
+            if reasons == [self.not_green()] and not self.acceptance_runs(records):
+                records.append(self.run_acceptance(Path(records[-1]["root"])))
+                verdict.warnings.append(f"the launcher ran {self.own} itself, on the final code: {records[-1]['passed']} passed, "
+                                        f"{records[-1]['failed'] + records[-1]['errors']} failed")
+                reasons = self.proof(answer, records)
+            verdict.reasons += reasons
         if self.before is None:
             verdict.warnings.append("there was no git repository at the start: the changed files were not checked")
             return verdict
@@ -153,7 +199,15 @@ class Gate:
     def records(self) -> list[dict[str, Any]]:
         if not self.journal.is_file():
             return []
-        return [json.loads(line) for line in self.journal.read_text(encoding="utf-8").splitlines()]
+        return [r for r in map(json.loads, self.journal.read_text(encoding="utf-8").splitlines()) if "comment" not in r]
+
+    def no_consequence(self, command: str) -> bool:
+        """Whether refusing `command` changed nothing: it only reads, or the same report was posted in this run."""
+        wanted = report(command)
+        if not wanted or not self.journal.is_file():
+            return only_reads(command)
+        lines = map(json.loads, self.journal.read_text(encoding="utf-8").splitlines())
+        return wanted in [(r["comment"], r["title"]) for r in lines if "comment" in r]
 
     def proof(self, answer: str, records: list[dict[str, Any]]) -> list[str]:
         """Reasons why the answer's marker is not backed by the journal."""
@@ -175,34 +229,73 @@ class Gate:
         if not last["seen"]:
             reasons.append(f"the result of the last test run is unknown (summary hidden or run in the background): "
                            f"{last['command']}")
-        elif not last["exit_ok"] or last["failed"] or last["errors"] or not last["passed"]:
+        elif not self.green(last):
             reasons.append(f"the last test run is not green ({last['passed']} passed, {last['failed']} failed, "
                            f"{last['errors']} errors): {last['command']}")
         if reasons:
             return reasons
-        proof = last
+        final = [r for r in records if r["code"] == last["code"] and r["root"] == last["root"]]
+        suite = next((r for r in reversed(final) if r["full"]), None)
         if said == ["pass"]:
-            full = [r for r in records if r["full"] and r["code"] == last["code"] and r["root"] == last["root"]]
-            if not full:
+            if not suite:
                 return ["the whole suite did not run on the final code, only a part of it"]
-            proof = full[-1]
-            if not proof["exit_ok"] or proof["failed"] or proof["errors"] or not proof["passed"]:
-                return [f"the last run of the whole suite is not green: {proof['command']}"]
-            own = f"{ACCEPTANCE}issue_{self.issue}.py"
-            if self.issue and (self.root / own).is_file():
-                ran = [r for r in records if own in r["acceptance"] and r["code"] == last["code"] and r["root"] == last["root"]]
-                if not ran or not ran[-1]["exit_ok"] or ran[-1]["failed"] or ran[-1]["errors"] or not ran[-1]["passed"]:
-                    return [f"the acceptance tests are not green on the final code: run_pytest {own}"]
+            if not self.green(suite):
+                return [f"the last run of the whole suite is not green: {suite['command']}"]
+            if self.issue and (self.root / self.own).is_file():
+                ran = self.acceptance_runs(records)
+                if not ran or not self.green(ran[-1]):
+                    return [self.not_green()]
         if not Path(last["root"]).is_dir():
             return [f"{last['root']}, where the tests ran, no longer exists: the code cannot be checked"]
         if fingerprint(Path(last["root"])) != last["code"]:
             reasons.append("the code changed after the last test run")
+        # The acceptance tests may run after the whole suite: both counts are real.
+        real = [] if said == ["pass"] else list(last["each"])
+        real += suite["each"] if suite and self.green(suite) else []
         claim = CLAIM.findall(answer)
         if not claim:
             reasons.append("the answer does not give the count (`Tests: N passed`)")
-        elif int(claim[-1]) != proof["passed"]:
-            reasons.append(f"the answer says {claim[-1]} passed, the test run says {proof['passed']}")
+        elif int(claim[-1]) not in real:
+            also = f", the whole suite {suite['passed']}" if suite and suite is not last and self.green(suite) else ""
+            reasons.append(f"the answer says {claim[-1]} passed, the last test run says {last['passed']}{also}")
         return reasons
+
+    @property
+    def own(self) -> str:
+        """The acceptance tests of this task."""
+        return f"{ACCEPTANCE}issue_{self.issue}.py"
+
+    def not_green(self) -> str:
+        return f"the acceptance tests are not green on the final code: run_pytest {self.own}"
+
+    def acceptance_runs(self, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The runs of this task's acceptance tests on the code of the last run."""
+        last = records[-1]
+        return [r for r in records if (r["code"], r["root"]) == (last["code"], last["root"]) and self.own in r["acceptance"]]
+
+    def run_acceptance(self, root: Path) -> dict[str, Any]:
+        """Run the task's acceptance tests and note the result in the journal, as evidence_log.py would.
+
+        They run outside the sandbox, as in verify.py, so without the tokens of this session.
+        """
+        env = {k: v for k, v in os.environ.items() if not SECRET_VAR.search(k)}
+        try:
+            proc = subprocess.run([project_python(root), "-m", "pytest", self.own, "-p", "no:cacheprovider"], cwd=root, env=env,
+                                  capture_output=True, encoding="utf-8", errors="replace", check=False,
+                                  timeout=ACCEPTANCE_TIMEOUT_S)
+            result, ok = counts(proc.stdout), proc.returncode == 0
+        except subprocess.TimeoutExpired:
+            result, ok = None, False
+        line = {"command": f"(launcher) pytest {self.own}", "exit_ok": ok, "seen": result is not None,
+                **(result or {"passed": 0, "each": [], "failed": 0, "errors": 0}),
+                "full": False, "acceptance": [self.own], "root": str(root), "code": fingerprint(root)}
+        with self.journal.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(line) + "\n")
+        return line
+
+    @staticmethod
+    def green(run: dict[str, Any]) -> bool:
+        return bool(run["exit_ok"] and run["passed"] and not run["failed"] and not run["errors"])
 
     def check_files(self, verdict: Verdict, root: Path, before: dict[str, str], ready: bool) -> None:
         """Scope, commits and suppressions for the files changed under `root` during the run."""

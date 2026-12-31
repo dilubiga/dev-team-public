@@ -61,6 +61,8 @@ ALLOWED_PROGRAMS = frozenset(
     {"cd", "pwd", "ls", "cat", "head", "tail", "wc", "grep", "rg", "find", "echo", "printf",
      "test", "[", "true", "false", "exit", "date", "check_toolchain", "team_preflight", "sort", "uniq", "diff"}
 )
+# `sed -n 1,5p file`: printing a range only. Any other script (s///, w, e) could write or run.
+PRINT_RANGE = re.compile(r"^(?:\d+|\$)(?:,(?:\d+|\$))?p$")
 READ_ONLY_GIT = frozenset({"status", "diff", "log", "show", "rev-parse", "ls-files", "blame", "branch"})
 
 # git subcommands that create commits.
@@ -226,6 +228,15 @@ def check_supply_chain(prog: str, args: list[str], role: str) -> Verdict | None:
                    f"({what}). Report the dependency you need; a human or on-call adds it, pinned.")
 
 
+def read_only_sed(args: list[str]) -> bool:
+    """`sed -n <range>p <files>`: the only sed a read-only role needs to page through a file."""
+    if "-n" not in args:
+        return False
+    scripts = [a for a in args if not a.startswith("-")][:1]
+    others = [a for a in args if a.startswith("-") and a != "-n"]
+    return bool(scripts) and not others and bool(PRINT_RANGE.match(scripts[0]))
+
+
 def check_allowlisted(prog: str, args: list[str], role: str) -> Verdict | None:
     """PM / tech-writer: only environment, tracker and read-only inspection commands."""
     if prog in ("source", ".") and args and args[0].replace("\\", "/").endswith(".claude/env.sh"):
@@ -233,6 +244,8 @@ def check_allowlisted(prog: str, args: list[str], role: str) -> Verdict | None:
     if prog.startswith("tracker_") or prog in ALLOWED_PROGRAMS:
         if prog == "find" and any(a in ("-exec", "-execdir", "-delete", "-ok") for a in args):
             return Verdict("deny", f"The {role} agent may inspect files with find, not run or delete through it.")
+        return None
+    if prog == "sed" and read_only_sed(args):
         return None
     if prog == "git":
         sub = next((a for a in args if not a.startswith("-")), "")

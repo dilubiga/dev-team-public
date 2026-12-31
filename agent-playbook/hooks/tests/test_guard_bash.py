@@ -38,6 +38,7 @@ def decision(command: str, role: str = SWE) -> str:
         "bash scripts/gh-setup.sh",  # a script whose *name* contains gh
         "echo 'never call gh directly'",  # gh inside a quoted string is data
         "grep -rn 'git push' docs/",
+        'grep -c "" gh',  # an empty argument does not start a new command
         "tracker_transition --id 3 --from-state qa --to-state done",
         "cat <<'EOF' > report.md\nDon't run gh issue close here; it's just text.\ngit push is mentioned too\nEOF",
     ],

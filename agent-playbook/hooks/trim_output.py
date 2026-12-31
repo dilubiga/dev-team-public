@@ -14,7 +14,7 @@ import json
 import os
 import sys
 
-from _hooklib import UnparseableCommand, program, read_payload, simple_commands
+from _hooklib import UnparseableCommand, full_stdout, program, read_payload, simple_commands
 
 
 def runs_pytest(command: str) -> bool:
@@ -41,12 +41,17 @@ def main() -> int:
 
     max_lines = int(os.environ.get("TRIM_OUTPUT_MAX_LINES", "150"))
     keep = int(os.environ.get("TRIM_OUTPUT_KEEP_LINES", "100"))
-    lines = response["stdout"].splitlines()
+    stdout = full_stdout(response)
+    lines = (stdout or "").splitlines()
     if len(lines) <= max_lines:
         return 0
 
     hidden = len(lines) - keep
     trimmed = f"[trim_output: {hidden} earlier lines of pytest output hidden; last {keep} shown]\n"
+    # With the path of the full output in the answer, Claude Code shows its first 2 KB instead of `trimmed`.
+    if path := response.get("persistedOutputPath"):
+        trimmed += f"[full output: {path}]\n"
+        response = {k: v for k, v in response.items() if not k.startswith("persistedOutput")}
     trimmed += "\n".join(lines[-keep:])
     json.dump(
         {

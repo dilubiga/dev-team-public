@@ -81,6 +81,18 @@
     - nº 14 : mettre à jour un plugin déjà installé, puis lancer un vrai agent avec cette copie.
     - nº 15 : un lot de plusieurs tâches avec de vrais agents.
     - nº 16 : l'essai Azure, et un ticket `/execute` complet en suivi GitHub.
+21. **Décompte des tests au relais** : 2026-12-30. Deux refus à tort (code 5) vus avec de vrais agents, tests tous verts.
+    - Au-delà de 30 000 caractères, le hook ne reçoit que le début de la sortie, sans le résumé de pytest. `evidence_log.py` et `trim_output.py` lisent maintenant le fichier complet (`persistedOutputPath`). S'il est illisible, le relais reste refusé.
+    - L'agent annonçait le total de la suite, puis relançait les tests d'acceptation. Les deux totaux sont acceptés, si la suite est verte sur le code final.
+    - Trouvé en route : `pytest tests tests/acceptance/issue_N.py` ne lance pas le deuxième (pytest 9 le croit déjà couvert). Ce run compte comme suite complète, plus comme test d'acceptation.
+    - Reste : un run rouge très long arrive coupé, sans fichier. Un `QA FAIL` dont c'est le seul run est encore refusé.
+    - Un projet en mode copie doit reprendre les hooks et `handoff_gate.py` : `upgrade_project.py`.
+22. **Commandes refusées sans conséquence** : 2026-12-30. Six runs finis avaient été arrêtés, ou l'auraient été, pour une commande refusée.
+    - N'arrêtent plus un rôle qui a fini : une commande qui ne fait que lire, même dans `.claude/` ou avec `gh issue view`, et un rapport refusé puis publié pendant le même run. `evidence_log.py` note chaque rapport publié. Elles restent affichées, en « to check ».
+    - Arrêtent toujours : une écriture, un secret, une commande que l'on ne sait pas lire, un rapport jamais publié.
+    - `QA FAIL` et `REJECTED` comptent maintenant comme un travail fini : le ticket part en rework au lieu de s'arrêter.
+    - Disjoncteur : un travail fini avec une commande refusée n'est plus un échec. Le code 3 reste, et le résultat compte (retour, acceptation).
+    - Vérifié en rejouant les refus de vrais agents, pas encore dans un `/execute` complet.
 
 ## Pas vérifié
 

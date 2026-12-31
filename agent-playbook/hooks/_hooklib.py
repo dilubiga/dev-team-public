@@ -70,6 +70,21 @@ def read_payload() -> dict[str, Any]:
     return payload
 
 
+def full_stdout(response: dict[str, Any]) -> str | None:
+    """All of a Bash command's stdout, or None if part of it is out of reach.
+
+    Above 30,000 characters (Claude Code 2.1.358), ``stdout`` only holds the beginning, without
+    pytest's summary, and ``persistedOutputPath`` names the file that has everything.
+    """
+    path = response.get("persistedOutputPath")
+    if not path:
+        return response.get("stdout") or ""
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
 def project_dir(payload: dict[str, Any]) -> Path:
     """The project root: $CLAUDE_PROJECT_DIR, else the payload's cwd."""
     return Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd()).resolve()
@@ -163,7 +178,7 @@ def segments(tokens: Iterable[str]) -> Iterator[list[str]]:
     """Yield simple commands, split on control operators."""
     current: list[str] = []
     for tok in tokens:
-        if tok in SEPARATORS or set(tok) <= set(";&|()\n"):
+        if tok and (tok in SEPARATORS or set(tok) <= set(";&|()\n")):  # "" is an argument
             if current:
                 yield current
             current = []

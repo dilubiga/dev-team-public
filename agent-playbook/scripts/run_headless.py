@@ -65,7 +65,8 @@ LOG = logging.getLogger("run_headless")
 PERMISSION_MODES = ("default", "acceptEdits", "plan", "dontAsk", "auto")
 UNTRUSTED = "has not been trusted"  # Claude Code's own warning, on stderr
 BLOCKED = re.compile(r"^\W*(?:[A-Z]+ )+BLOCKED\b", re.MULTILINE)
-FINISHED = re.compile(r"^\W*(?:SWE COMPLETE|QA PASS|ACCEPTANCE TESTS READY|GROOMED|ACCEPTED|DOCS DONE)\b", re.MULTILINE)
+FINISHED = re.compile(r"^\W*(?:SWE COMPLETE|QA PASS|QA (?:CYCLE \d+ )?FAIL|ACCEPTANCE TESTS READY|GROOMED|ACCEPTED|REJECTED|DOCS DONE)\b",
+                      re.MULTILINE)
 SENSITIVE = re.compile(r"\bpush\b|\brm\b|\breset\b|\bclean\b|\bcurl\b|\bwget\b|\binstall\b|\bsudo\b|--write-manifest|--no-verify|"
                        r"\bgh\b|\baz\b|run_headless|breaker|batch\.py|task_worktrees|\.claude/|\.env\b|\.ssh|golden/|\bcommit\b|tracker_(?!view|list)")
 EXIT_CODES = {"ok": 0, "error": 1, "blocked": 3, "wrong_model": 4, "unproven": 5, "stopped": 6, "held": 7}
@@ -237,13 +238,18 @@ def classify(data: dict[str, Any] | None, returncode: int, stderr: str, cfg: Run
     return "ok", []
 
 
-def harmless_refusals(data: dict[str, Any] | None, reasons: Sequence[str]) -> bool:
+def finished(data: dict[str, Any] | None, reasons: Sequence[str]) -> bool:
+    """Whether the role gave its result, and the only trouble is tool calls that were refused."""
+    return (bool(reasons) and all(r.startswith("refused:") for r in reasons)
+            and bool(FINISHED.search(str((data or {}).get("result") or ""))))
+
+
+def harmless_refusals(data: dict[str, Any] | None, reasons: Sequence[str], gate: Any) -> bool:
     """Whether the role finished, and the only trouble is shell commands of no consequence that were refused."""
     denials = (data or {}).get("permission_denials") or []
-    return (bool(denials) and all(r.startswith("refused:") for r in reasons)
-            and bool(FINISHED.search(str((data or {}).get("result") or "")))
+    return (bool(denials) and finished(data, reasons)
             and all(d.get("tool_name") == "Bash" and (command := (d.get("tool_input") or {}).get("command"))
-                    and not SENSITIVE.search(command) for d in denials))
+                    and (not SENSITIVE.search(command) or gate.no_consequence(command)) for d in denials))
 
 
 def open_gate(cfg: RunConfig, cwd: Path) -> Any:
@@ -330,7 +336,7 @@ def launch(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None, home: Path)
             refusal = [f"the evidence check failed: {type(exc).__name__}: {exc}"]
         if refusal:
             status, reasons = "unproven", [*refusal, *reasons]
-        elif status == "blocked" and UNTRUSTED not in stderr and harmless_refusals(data, reasons):
+        elif status == "blocked" and UNTRUSTED not in stderr and harmless_refusals(data, reasons, gate):
             used = list((data or {}).get("modelUsage") or {})
             warnings = [*warnings, *reasons]
             status, reasons = "ok", []
@@ -345,7 +351,8 @@ def launch(prompt: str, cfg: RunConfig, cwd: Path, log: Path | None, home: Path)
         else:
             untrusted, reasons = True, [note, *reasons]
     if breaker and not untrusted:  # not the task's fault
-        breaker.record_run(role_of(cfg.agent), status, reasons, str((data or {}).get("result") or ""))
+        breaker.record_run(role_of(cfg.agent), status, reasons, str((data or {}).get("result") or ""),
+                           finished=status == "blocked" and finished(data, reasons))
         stopped = breaker.why_open()
         if stopped:
             warnings = [*warnings, f"{cfg.label} is now stopped: {stopped}"]

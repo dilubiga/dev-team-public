@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -139,3 +142,40 @@ def test_a_call_without_a_login_is_an_error_not_an_answer(monkeypatch: pytest.Mo
     monkeypatch.setattr(s2t.subprocess, "run", lambda *_a, **_k: s2t.subprocess.CompletedProcess([], 1, out, ""))
     with pytest.raises(RuntimeError, match="inside the sandbox"):
         s2t.ask_claude("p", "sonnet", 0.5, 2)
+
+
+# ── dev_team spec_to_tests.py: one command, no pipe ──────────────────────────
+@pytest.fixture
+def shell(tmp_path: Path) -> Callable[[str], subprocess.CompletedProcess[str]]:
+    """Run a line with the real env.sh, a fake tracker and a script that shows what it received."""
+    team = tmp_path / "my team" / ".claude"
+    (team / "scripts").mkdir(parents=True)
+    (team / "lib" / "tracker").mkdir(parents=True)
+    shutil.copy(Path(__file__).resolve().parents[2] / "templates" / "env.sh.template", team / "env.sh")
+    (team / "project.env").write_text("", encoding="utf-8")
+    (team / "lib" / "tracker" / "tracker.sh").write_text(
+        'tracker_view_issue_comments() { [[ "$2" == 7 ]] || return 1; echo "thread of $2"; }\n', encoding="utf-8")
+    (team / "scripts" / "spec_to_tests.py").write_text(
+        "import sys\nprint(sys.argv[1:], sys.stdin.read().strip())\nsys.exit(3)\n", encoding="utf-8")
+
+    def run(line: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([shutil.which("bash") or "bash", "-c", f"source .claude/env.sh\n{line}"], cwd=team.parent,
+                              capture_output=True, encoding="utf-8", stdin=subprocess.DEVNULL, check=False)
+
+    return run
+
+
+@pytest.mark.parametrize("line", ["dev_team spec_to_tests.py --issue 7 --acceptance", "dev_team spec_to_tests.py --acceptance --issue=7",
+                                  "echo old form | dev_team spec_to_tests.py --issue 7 --acceptance"])
+def test_dev_team_reads_the_issue_itself(shell: Callable[[str], subprocess.CompletedProcess[str]], line: str) -> None:
+    done = shell(line)
+    assert done.returncode == 3 and "thread of 7" in done.stdout and "--acceptance" in done.stdout
+
+
+def test_an_unreadable_issue_runs_nothing(shell: Callable[[str], subprocess.CompletedProcess[str]]) -> None:
+    done = shell("dev_team spec_to_tests.py --issue 8")
+    assert (done.returncode, done.stdout) == (1, "") and "cannot read issue 8" in done.stderr
+
+
+def test_a_spec_file_is_left_alone(shell: Callable[[str], subprocess.CompletedProcess[str]]) -> None:
+    assert "thread" not in shell("dev_team spec_to_tests.py --issue 7 --spec s.md").stdout

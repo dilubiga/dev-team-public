@@ -326,15 +326,48 @@ def test_qa_pass_needs_the_acceptance_tests_green(approved: Agent) -> None:
     own = lambda: approved.tests("1 passed in 0.01s", f"run_pytest {OWN}")
     assert play7(approved, QA, PASS, own, approved.tests).status == "ok"
     assert play7(approved, QA, PASS, approved.tests, own).status == "ok"
-    assert refused(play7(approved, QA, PASS, approved.tests), "acceptance tests are not green")
+    assert refused(play7(approved, QA, PASS, lambda: approved.tests(RED, f"run_pytest {OWN}"), approved.tests),
+                   "acceptance tests are not green")
 
 
-@pytest.mark.parametrize(("output", "command"), [(RED, f"run_pytest {OWN}"), ("1 passed in 1s", f"run_pytest {OWN} -k x"),
-                                                 ("1 passed in 1s", "run_pytest tests/acceptance/issue_8.py"),
-                                                 ("3 passed in 1s", f"run_pytest tests {OWN}")])  # pytest 9 skips it
-def test_what_does_not_count_as_running_them(approved: Agent, output: str, command: str) -> None:
-    record = play7(approved, QA, PASS, lambda: approved.tests(output, command), approved.tests)
-    assert refused(record, "acceptance tests are not green")
+@pytest.mark.parametrize("command", ["", f"run_pytest {OWN} -k x", "run_pytest tests/acceptance/issue_8.py",
+                                     f"run_pytest tests {OWN}"])  # pytest 9 skips it
+def test_the_launcher_runs_them_if_the_tester_did_not(approved: Agent, command: str) -> None:
+    """Seen with real agents, twice: a test file added after the acceptance run, then only the whole suite again."""
+    early = (lambda: approved.tests("3 passed in 1s", command)) if command else (lambda: None)
+    record = play7(approved, QA, PASS, early, approved.tests)
+    assert (record.status, record.reasons) == ("ok", ())
+    assert any("the launcher ran" in w and "1 passed, 0 failed" in w for w in record.warnings)
+
+
+def test_a_test_added_after_the_acceptance_run(approved: Agent) -> None:
+    own = lambda: approved.tests("1 passed in 0.01s", f"run_pytest {OWN}")
+    late = lambda: approved.write("tests/test_late.py", "def test_late(): pass\n")
+    assert play7(approved, QA, PASS, own, late, approved.tests).status == "ok"
+
+
+@pytest.mark.parametrize("body", ["def test_x(): assert 0\n", "import ghost\n", "X = 1\n"])  # red, broken, empty
+def test_the_launchers_own_run_must_be_green(agent: Agent, project: Path, body: str) -> None:
+    agent.write(OWN, body)
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "approve")
+    assert play7(agent, QA, PASS, agent.tests).exit_code == 5
+
+
+def test_the_launcher_does_not_run_what_cannot_pass(approved: Agent) -> None:
+    late = lambda: approved.write("src/late.py", "")
+    partial = lambda: approved.tests(GREEN, "run_pytest tests/test_a.py")
+    record = play7(approved, QA, PASS, partial)
+    assert refused(record, "whole suite") and not any("launcher" in w for w in record.warnings)
+    assert refused(play7(approved, QA, PASS, approved.tests, late), "src/late.py")
+
+
+def test_the_launchers_run_does_not_see_the_tokens(agent: Agent, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GH_TOKEN", "x")
+    agent.write(OWN, "import os\ndef test_x(): assert 'GH_TOKEN' not in os.environ\n")
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "approve")
+    assert play7(agent, QA, PASS, agent.tests).status == "ok"
 
 
 @pytest.mark.parametrize(("role", "answer"), [(SWE, DONE), (QA, PASS), ("product-manager", "done")])
@@ -442,6 +475,11 @@ def test_a_posted_report_is_not_a_test_run(agent: Agent) -> None:
 def test_a_negative_verdict_is_finished_work_too(agent: Agent, role: str, answer: str) -> None:
     agent.extra = denied("ls .claude/review")
     assert agent.play(role, answer, agent.tests).status == "ok"
+
+
+def test_the_pms_answer_is_finished_work_too(agent: Agent) -> None:
+    agent.extra = denied("ls .claude/review")
+    assert agent.play("product-manager", "ANSWERED: Issue #7 — 2 question(s).").status == "ok"
 
 
 def test_unfinished_work_is_still_stopped_and_the_model_still_checked(agent: Agent) -> None:

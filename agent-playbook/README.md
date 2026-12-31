@@ -473,6 +473,7 @@ Prompts say what agents *should* do; these layers make the critical rules hold e
 | **One worktree per task** | `scripts/task_worktrees.py` | With `max_parallel` above 1, tasks do not share files. A finished task is merged with the others and checked before your checkout moves; on a conflict or a red test, nothing moves |
 | **Breaker per task** | `scripts/breaker.py` | After 3 returns (QA FAIL or PM REJECTED), or 2 failed runs in a row of the same role, nothing more is launched for that issue; the others carry on. See the stopped tasks with `python .claude/scripts/breaker.py status`. Once the cause is fixed, a human runs `python .claude/scripts/breaker.py reset --label issue-7`, then unblocks the issue. |
 | **Upgrade** | `scripts/upgrade_project.py` | Brings an existing project to this version: adds missing files, replaces the ones never customised, lists the rest for review. Report only unless `--apply`. Re-running `init-project.sh` alone would leave the new hooks undeclared. |
+| **Reports** | `hooks/allow_report.py` (PermissionRequest) | Answers yes when Claude Code asks before one tracker call that only publishes literal text (comment, new issue, block). In `claude -p` nobody else could, and the report was lost. Silent for any other command. |
 | **Environment hook** | `hooks/load_env.py` (SessionStart) | Loads `.claude/env.sh` into every Bash command, so agents call `tracker_*` and `run_pytest` plainly and allow rules can match them. |
 
 **Guard hook policy:**
@@ -590,7 +591,7 @@ The **per-project** `.claude/` layout that Claude Code actually reads:
     ├── project.env                    ← GitHub-project IDs + skills path (per-project)
     ├── PORTING.md                     ← Per-project setup checklist
     ├── settings.json                  ← Team permission policy (commit it)
-    ├── hooks/                         ← guard_bash.py, guard_write_scope.py (per role), guard_oracle.py, trim_output.py, stop_pytest.py, model_sentinel.py
+    ├── hooks/                         ← guard_bash.py, guard_write_scope.py (per role), guard_oracle.py, trim_output.py, stop_pytest.py, model_sentinel.py, allow_report.py
     └── copilot-instructions.md
 ```
 

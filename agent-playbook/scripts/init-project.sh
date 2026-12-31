@@ -284,6 +284,7 @@ copy_if_absent \
 #   guard_write_scope.py PreToolUse Write|Edit: per-role write scopes (.claude/write-scopes.json)
 #   guard_oracle.py  PreToolUse Bash: blocks writes to the globs in .claude/oracles.txt
 #   load_env.py      SessionStart: loads env.sh (tracker_*, run_pytest, ...) into every Bash command
+#   allow_report.py  PermissionRequest Bash: lets an agent publish its report on the issue
 #   trim_output.py   PostToolUse Bash: shortens long pytest output Claude sees
 #   model_sentinel.py Stop/SubagentStop/PostToolUse: logs the model, warns if it is not the expected one
 #   evidence_log.py  PostToolUse(Failure) Bash: records the test runs of unattended agents for handoff_gate.py
@@ -292,7 +293,7 @@ copy_if_absent \
 # project hooks once the folder is trusted (accept the trust prompt on first launch).
 HOOKS_DST="${TARGET_DIR}/.claude/hooks"
 mkdir_if_absent "${HOOKS_DST}"
-for hook_file in _hooklib.py guard_bash.py guard_oracle.py guard_write_scope.py load_env.py trim_output.py stop_pytest.py model_sentinel.py evidence_log.py; do
+for hook_file in _hooklib.py guard_bash.py guard_oracle.py guard_write_scope.py load_env.py trim_output.py stop_pytest.py model_sentinel.py evidence_log.py allow_report.py; do
     copy_if_absent "${PLAYBOOK_ROOT}/hooks/${hook_file}" "${HOOKS_DST}/${hook_file}"
 done
 

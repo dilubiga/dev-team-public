@@ -7,12 +7,12 @@
 #   check   — re-run `build` and fail if working tree changes (CI gate).
 #   clean   — remove generated chatmodes (agents/ are committed).
 
-.PHONY: build test test-demo test-demo-hooks test-supply-chain deps-ci test-hooks test-tracker test-tracker-bats test-tracker-pytest coverage-tracker test-scripts check clean require-bats lint
+.PHONY: build test test-evals eval eval-dry-run eval-report eval-compare test-demo test-demo-hooks test-supply-chain deps-ci test-hooks test-tracker test-tracker-bats test-tracker-pytest coverage-tracker test-scripts check clean require-bats lint
 
 build:
 	@bash scripts/build-prompts.sh
 
-test: test-tracker test-scripts test-hooks test-demo test-demo-hooks test-supply-chain
+test: test-tracker test-scripts test-hooks test-evals test-demo test-demo-hooks test-supply-chain
 
 # The example project the team is demonstrated on (examples/bs-demo).
 test-demo:
@@ -20,6 +20,25 @@ test-demo:
 
 test-hooks:
 	@python -m pytest hooks/tests/ -q
+
+# Before/after evals of the team on real tasks (evals/README.md). The tests use a
+# fake launcher: no model call. `make eval` calls Claude and costs real money.
+test-evals:
+	@python -m pytest evals/tests/ -q
+
+REPS ?= 3
+OUT ?= evals/results/run.jsonl
+eval-dry-run:
+	@python evals/run_eval.py --tasks-dir "$(TASKS)" --reps $(REPS) --dry-run
+
+eval:
+	@python evals/run_eval.py --source "$(SOURCE)" --tasks-dir "$(TASKS)" --reps $(REPS) --out $(OUT) $(EVAL_ARGS)
+
+eval-report:
+	@python evals/report.py $(OUT)
+
+eval-compare:
+	@python evals/report.py $(BEFORE) $(AFTER)
 
 # Phase 2 demo, offline half: pipes payloads into the deployed hooks (no API call).
 # The live half (claude -p on haiku) is `python scripts/demos/phase2.py`.
@@ -66,7 +85,7 @@ require-bats:
 
 lint:
 	@shellcheck -S warning scripts/*.sh scripts/lib/*.sh lib/tracker/*.sh hooks/*.sh
-	@python -m ruff check --line-length 120 hooks/ scripts/
+	@python -m ruff check --line-length 120 hooks/ scripts/ evals/
 
 # Re-run build and fail if the working tree changes (CI gate).
 check: build

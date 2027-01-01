@@ -139,9 +139,19 @@ def test_shell_writes_out_of_scope(tmp_path: Path, role: str, command: str) -> N
     (PM, "git log --oneline 2>/dev/null | head"), (ONCALL, "git restore --staged src/a.py"),
     (QA, "sed -i 's/x[0];/y/;s/src/lib/' tests/acceptance/issue_1.py"), (QA, "sed -E -i -e 's/(a)/b/' tests/a.py"),
     (QA, "sed -n '1,5p' src/a.py"), (QA, "perl -i -pe 's/a/b/;' tests/a.py"),
-    (ONCALL, "rm ''"), (TW, "cat src/a.py")])
+    (ONCALL, "rm ''"), (TW, "cat src/a.py"),
+    # Seen on a real run: the PM was refused `2>&1` (read as a program `1`) and `sed -n`.
+    (PM, "ls -la src 2>&1; sed -n 1,5p README.md; grep -n x README.md"), (PM, "sed -n '10,$p' a.md"),
+    (TW, "grep -rn x _docs >&2"), (PM, "grep '2>&1' a.md"), (PM, 'echo "a 2>&1 b" 2>&1')])
 def test_normal_shell_work_goes_through(tmp_path: Path, role: str, command: str) -> None:
     assert bash(tmp_path, command, role) == "allow"
+
+
+@pytest.mark.parametrize("command", [
+    "sed -i s/a/b/ a.md", "sed -n 1w/tmp/x a.md", "sed -n s/a/b/p a.md", "sed -n -i 1p a.md", "sed 1p a.md",
+    "sed -n 1e/bin/sh a.md", "ls 2>&1 & python x.py", "ls 2>&1; python x.py"])
+def test_read_only_roles_get_no_writing_sed_nor_a_program_behind_a_redirect(tmp_path: Path, command: str) -> None:
+    assert bash(tmp_path, command, PM) == "deny"
 
 
 def test_outside_the_project(tmp_path: Path) -> None:

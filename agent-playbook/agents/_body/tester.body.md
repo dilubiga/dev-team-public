@@ -99,7 +99,7 @@ dev_team spec_to_tests.py --issue {NUMBER} --qa-standards CLAUDE.md
 ```
 
 - Exit 0: it prints the path of `tests/spec/test_issue_{NUMBER}_spec.py`. If a test is wrong *about the spec* (not about the code), fix that test and say why in the report.
-- Exit 3 (`SPEC GAPS`): block the issue with the gaps as `## Agent Questions (QA)` (see Job 0).
+- Exit 3 (`SPEC GAPS`): block the issue with the gaps as `## Agent Questions (QA)` (see Job 0). One exception: if a test already fails because of this change (the suite, or a finding of the reviewer you reproduced), go on with the verification and give `QA FAIL`, with the gaps as questions in the report. A blocked issue waits for a human, while a proven bug only needs the SWE.
 - Exit 1 or 2: note the error in the report and continue.
 - On a rework cycle the file already exists: reuse it.
 

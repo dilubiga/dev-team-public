@@ -157,13 +157,36 @@ def strip_heredocs(command: str) -> str:
     return "\n".join(out)
 
 
+FD_DUP = re.compile(r"(?<![\w&>])([0-9]*>)&([0-9]+|-)(?![\w])")
+
+
+def quote_fd_dups(text: str) -> str:
+    """Quote `2>&1` and `>&2` outside quotes, so the lexer keeps them one word.
+
+    Unquoted, `&` is a control operator: `2>&1` would split into `2>`, `&`, `1`,
+    and `1` would be checked as a program.
+    """
+    out: list[str] = []
+    quote: str | None = None
+    start = 0
+    for i, char in enumerate(text):
+        if quote is None and char in "'\"":
+            out.append(FD_DUP.sub(r"\1'&\2'", text[start:i]))
+            quote, start = char, i
+        elif quote is not None and char == quote and not (quote == '"' and text[i - 1] == "\\"):
+            out.append(text[start:i + 1])
+            quote, start = None, i + 1
+    out.append(text[start:] if quote is not None else FD_DUP.sub(r"\1'&\2'", text[start:]))
+    return "".join(out)
+
+
 def tokenize(command: str) -> list[str]:
     """Split a shell command into words and control operators.
 
     Raises:
         UnparseableCommand: On unbalanced quotes and similar errors.
     """
-    text = strip_heredocs(command).replace("`", " ; ").replace("$(", " ( ")
+    text = quote_fd_dups(strip_heredocs(command).replace("`", " ; ").replace("$(", " ( "))
     lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()\n")
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
